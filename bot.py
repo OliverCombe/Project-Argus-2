@@ -1,7 +1,7 @@
 
 import discord
 import os
-
+import sqlite3
 from discord import app_commands
 from dotenv import load_dotenv
 
@@ -29,5 +29,22 @@ async def status(interaction: discord.Interaction):
     await interaction.response.send_message(
         "ARGUS is operational."
     )
+
+
+@tree.command(
+    name="statistics",
+    description="Retrieve ARGUS database statistics"
+)
+async def statistics(interaction: discord.Interaction):
+    with sqlite3.connect("argus.db") as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM events"
+        ).fetchone()[0]
+
+    await interaction.response.send_message(
+        f"Total recorded events: {count}",
+        ephemeral=True
+    )
+
 
 client.run(os.getenv("DISCORD_TOKEN"))
