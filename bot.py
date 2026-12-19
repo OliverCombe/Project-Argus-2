@@ -41,6 +41,7 @@ class ArgusClient(discord.Client):
 
 
 activity_buffer = ActivityBuffer()
+print("Queue database:", activity_buffer.db_path)
 
 client = ArgusClient(
     intents=discord.Intents.default()
@@ -144,7 +145,6 @@ async def statistics(interaction: discord.Interaction):
 
 
 
-@client.event
 
 @client.event
 async def on_message(message):
@@ -158,10 +158,24 @@ async def on_message(message):
     if not is_authorized_guild(message.guild.id):
         return
 
-    activity_buffer.record(
-        message.guild.id,
-        message.channel.id
-    )
+    print("Authorized message event received")
+
+    try:
+
+        await asyncio.to_thread(
+            activity_buffer.record,
+            message.guild.id,
+            message.channel.id
+        )
+
+        print("Activity successfully persisted")
+
+    except Exception as error:
+
+        print(
+            "Failed to persist aggregate activity:",
+            repr(error)
+        )
 
 
 

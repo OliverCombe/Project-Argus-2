@@ -1,18 +1,64 @@
+import asyncio
+import json
+import sqlite3
 
-from collections import defaultdict
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import httpx
 
+from config import QUEUE_DB_PATH
 from api_client import post
 
 
 class ActivityBuffer:
 
     def __init__(self):
-        self.counters = defaultdict(int)
-        self.pending_batch = None
+
+        self.db_path = QUEUE_DB_PATH
+        self.flush_lock = asyncio.Lock()
+
+        self.initialize_database()
+
+    def connect(self):
+
+        db = sqlite3.connect(
+            self.db_path,
+            timeout=10
+        )
+
+        db.execute("PRAGMA synchronous = FULL")
+
+        return db
+
+    def initialize_database(self):
+
+        with self.connect() as db:
+
+            db.execute("PRAGMA journal_mode = WAL")
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS queued_activity (
+                    guild_id TEXT NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    hour TEXT NOT NULL,
+                    message_count INTEGER NOT NULL DEFAULT 0,
+
+                    PRIMARY KEY (
+                        guild_id,
+                        channel_id,
+                        hour
+                    )
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS pending_batches (
+                    batch_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
 
     def record(self, guild_id, channel_id):
 
@@ -22,68 +68,210 @@ class ActivityBuffer:
             microsecond=0
         ).isoformat()
 
-        key = (
-            str(guild_id),
-            str(channel_id),
-            hour
-        )
+        with self.connect() as db:
 
-        self.counters[key] += 1
+            db.execute("""
+                INSERT INTO queued_activity (
+                    guild_id,
+                    channel_id,
+                    hour,
+                    message_count
+                )
 
-    async def flush(self):
+                VALUES (?, ?, ?, 1)
 
-        if self.pending_batch is None:
+                ON CONFLICT (
+                    guild_id,
+                    channel_id,
+                    hour
+                )
 
-            if not self.counters:
-                return
+                DO UPDATE SET message_count =
+                    message_count + 1
+            """, (
+                str(guild_id),
+                str(channel_id),
+                hour
+            ))
 
-            keys = list(self.counters)[:5000]
+    def prepare_batch(self):
+
+        with self.connect() as db:
+
+            db.execute("BEGIN IMMEDIATE")
+
+            existing = db.execute("""
+                SELECT payload
+                FROM pending_batches
+                ORDER BY created_at ASC
+                LIMIT 1
+            """).fetchone()
+
+            if existing:
+
+                return json.loads(existing[0])
+
+            records = db.execute("""
+                SELECT
+                    guild_id,
+                    channel_id,
+                    hour,
+                    message_count
+
+                FROM queued_activity
+
+                WHERE message_count > 0
+
+                ORDER BY hour ASC
+
+                LIMIT 5000
+            """).fetchall()
+
+            if not records:
+
+                return None
+
             events = []
 
-            for key in keys:
+            for guild_id, channel_id, hour, count in records:
 
-                guild, channel, hour = key
-
-                count = min(
-                    self.counters[key], 1000000
+                submitted_count = min(
+                    count,
+                    1_000_000
                 )
 
                 events.append({
-                    "guild_id": guild,
-                    "channel_id": channel,
+                    "guild_id": guild_id,
+                    "channel_id": channel_id,
                     "hour": hour,
-                    "message_count": count
+                    "message_count": submitted_count
                 })
 
-                self.counters[key] -= count
+                db.execute("""
+                    UPDATE queued_activity
 
-                if self.counters[key] == 0:
-                    del self.counters[key]
+                    SET message_count =
+                        message_count - ?
 
-            self.pending_batch = {
+                    WHERE guild_id = ?
+                    AND channel_id = ?
+                    AND hour = ?
+                """, (
+                    submitted_count,
+                    guild_id,
+                    channel_id,
+                    hour
+                ))
+
+            batch = {
                 "batch_id": str(uuid4()),
                 "events": events
             }
 
-        try:
-
-            result = await post(
-                "/discord/activity/batch",
-                self.pending_batch
-            )
-
-            if result["status"] in (
-                "recorded",
-                "already_processed"
-            ):
-
-                print(
-                    f"ARGUS batch: {result['status']}"
+            db.execute("""
+                INSERT INTO pending_batches (
+                    batch_id,
+                    payload,
+                    created_at
                 )
 
-                self.pending_batch = None
+                VALUES (?, ?, ?)
+            """, (
+                batch["batch_id"],
+                json.dumps(batch),
+                datetime.now(timezone.utc).isoformat()
+            ))
 
-        except httpx.HTTPError as error:
+            db.execute("""
+                DELETE FROM queued_activity
+                WHERE message_count <= 0
+            """)
 
-            print(f"Batch submission failed: {error}")
-            print("Batch retained for retry.")
+            return batch
+
+    def acknowledge_batch(self, batch_id):
+
+        with self.connect() as db:
+
+            db.execute("""
+                DELETE FROM pending_batches
+                WHERE batch_id = ?
+            """, (batch_id,))
+
+    async def flush(self):
+
+        async with self.flush_lock:
+
+            batch = await asyncio.to_thread(
+                self.prepare_batch
+            )
+
+            if batch is None:
+
+                return
+
+            try:
+
+                response = await post(
+                    "/discord/activity/batch",
+                    batch
+                )
+
+                if response.get("status") in (
+                    "recorded",
+                    "already_processed"
+                ):
+
+                    await asyncio.to_thread(
+                        self.acknowledge_batch,
+                        batch["batch_id"]
+                    )
+
+                else:
+
+                    print(
+                        "Unexpected batch response:",
+                        response
+                    )
+
+            except httpx.HTTPError as error:
+
+                print(
+                    "Activity batch retained for retry:",
+                    error
+                )
+
+    def get_queue_statistics(self):
+
+        with self.connect() as db:
+
+            queued = db.execute("""
+                SELECT
+                    COUNT(*),
+                    COALESCE(SUM(message_count), 0)
+
+                FROM queued_activity
+            """).fetchone()
+
+            pending = db.execute("""
+                SELECT payload
+                FROM pending_batches
+            """).fetchall()
+
+        pending_messages = sum(
+            event["message_count"]
+
+            for row in pending
+
+            for event in json.loads(row[0])["events"]
+        )
+
+        return {
+            "queued_records": queued[0],
+            "queued_messages": queued[1],
+            "pending_batches": len(pending),
+            "pending_messages": pending_messages,
+            "total_unsubmitted_messages": (
+                queued[1] + pending_messages
+            )
+        }

@@ -15,6 +15,8 @@ DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 
 API_KEY = os.getenv("ARGUS_API_KEY")
 
+QUEUE_DB_PATH = BASE_DIR / "argus_queue.db"
+
 API_URL = os.getenv(
     "ARGUS_API_URL",
     "http://127.0.0.1:8000"
