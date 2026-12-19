@@ -2,20 +2,16 @@ import asyncio
 import json
 import sqlite3
 from datetime import datetime, timezone, timedelta
+from uuid import uuid4
+
+import httpx
 
 from config import (
     QUEUE_DB_PATH,
     MAX_BATCH_AGE_DAYS
 )
 
-from datetime import datetime, timezone
-from uuid import uuid4
-
-import httpx
-
 from api_client import post
-
-
 class ActivityBuffer:
 
     def __init__(self):
@@ -171,23 +167,23 @@ class ActivityBuffer:
             batch = {
                 "batch_id": str(uuid4()),
                 "created_at": datetime.now(
-                timezone.utc
+                    timezone.utc
                 ).isoformat(),
                 "events": events
-                }
+            }
 
             db.execute("""
                 INSERT INTO pending_batches (
-                batch["batch_id"],
-                json.dumps(batch),
-                batch["created_at"]
-            )
+                    batch_id,
+                    payload,
+                    created_at
+                )
 
                 VALUES (?, ?, ?)
             """, (
                 batch["batch_id"],
                 json.dumps(batch),
-                datetime.now(timezone.utc).isoformat()
+                batch["created_at"]
             ))
 
             db.execute("""
@@ -209,6 +205,10 @@ class ActivityBuffer:
     async def flush(self):
 
         async with self.flush_lock:
+
+            await asyncio.to_thread(
+                self.expire_old_activity
+            )
 
             batch = await asyncio.to_thread(
                 self.prepare_batch

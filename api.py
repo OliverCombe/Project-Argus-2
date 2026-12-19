@@ -344,42 +344,54 @@ class ActivityBatch(BaseModel):
         max_length=5000
     )
 
-now = datetime.now(timezone.utc)
-
-if batch.created_at.utcoffset() is None:
-
-    raise HTTPException(
-        status_code=422,
-        detail="Batch timestamp must include timezone."
-    )
-
-created_at = batch.created_at.astimezone(
-    timezone.utc
-)
-
-cutoff = now - timedelta(
-    days=MAX_BATCH_AGE_DAYS
-)
-
-if created_at < cutoff:
-
-    raise HTTPException(
-        status_code=410,
-        detail="Batch has expired."
-    )
-
-if created_at > now + timedelta(minutes=5):
-
-    raise HTTPException(
-        status_code=422,
-        detail="Batch timestamp is in the future."
-    )
-
 @app.post(
     "/discord/activity/batch",
     dependencies=[Depends(authenticate)]
 )
 def record_activity_batch(batch: ActivityBatch):
+
+    now = datetime.now(timezone.utc)
+
+    if batch.created_at.utcoffset() is None:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Batch timestamp must include timezone."
+        )
+
+    created_at = batch.created_at.astimezone(
+        timezone.utc
+    )
+
+    cutoff = now - timedelta(
+        days=MAX_BATCH_AGE_DAYS
+    )
+
+    if created_at < cutoff:
+
+        raise HTTPException(
+            status_code=410,
+            detail="Batch has expired."
+        )
+
+    if created_at > now + timedelta(minutes=5):
+
+        raise HTTPException(
+            status_code=422,
+            detail="Batch timestamp is in the future."
+        )
+
+    oldest_hour = cutoff.replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    )
+
+    current_hour = now.replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    )
 
     records = []
 
@@ -387,33 +399,43 @@ def record_activity_batch(batch: ActivityBatch):
 
         authorize_guild(event.guild_id)
 
-        if event.hour.tzinfo is None:
+        if event.hour.utcoffset() is None:
+
             raise HTTPException(
                 status_code=422,
-                detail="Timestamp must include timezone"
+                detail="Event timestamp must include timezone."
             )
 
-        oldest_hour = cutoff.replace(
-            minute=0,
-            second=0,
-            microsecond=0
-        )
         hour = event.hour.astimezone(
             timezone.utc
         ).replace(
             minute=0,
             second=0,
             microsecond=0
-        ).isoformat()
+        )
+
+        if hour < oldest_hour:
+
+            raise HTTPException(
+                status_code=410,
+                detail="Event has expired."
+            )
+
+        if hour > current_hour:
+
+            raise HTTPException(
+                status_code=422,
+                detail="Event timestamp is in the future."
+            )
 
         records.append((
             event.guild_id,
             event.channel_id,
-            hour,
+            hour.isoformat(),
             event.message_count
         ))
 
-    with sqlite3.connect(DB_PATH) as db:
+    with sqlite3.connect(DB_PATH, timeout=30) as db:
 
         result = db.execute("""
             INSERT OR IGNORE INTO processed_batches
@@ -422,14 +444,27 @@ def record_activity_batch(batch: ActivityBatch):
         """, (str(batch.batch_id),))
 
         if result.rowcount == 0:
-            return {"status": "already_processed"}
+
+            return {
+                "status": "already_processed"
+            }
 
         db.executemany("""
-            INSERT INTO discord_activity
-            (guild_id, channel_id, hour, message_count)
+            INSERT INTO discord_activity (
+                guild_id,
+                channel_id,
+                hour,
+                message_count
+            )
+
             VALUES (?, ?, ?, ?)
 
-            ON CONFLICT(guild_id, channel_id, hour)
+            ON CONFLICT (
+                guild_id,
+                channel_id,
+                hour
+            )
+
             DO UPDATE SET message_count =
                 message_count + excluded.message_count
         """, records)
@@ -438,7 +473,7 @@ def record_activity_batch(batch: ActivityBatch):
         "status": "recorded",
         "records": len(records),
         "messages": sum(
-            event.message_count for event in batch.events
+            record[3] for record in records
         )
     }
 
@@ -455,7 +490,7 @@ def database_health():
             "discord_activity",
             "processed_batches",
             "collection_coverage",
-            "maintenance_log"
+            "maintenance_log",
             "collection_heartbeats"
         ]
 
