@@ -3,6 +3,9 @@ import sqlite3
 import random
 from datetime import datetime, timedelta
 
+
+# imports sample data for test - flush before implementing in a real server 
+
 with sqlite3.connect("argus.db") as db:
     for i in range(100):
         timestamp = datetime.now() - timedelta(
