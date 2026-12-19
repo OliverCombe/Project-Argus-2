@@ -1,8 +1,8 @@
 # Project-Argus
 Teutonnia
 
-Terminal 1 run:
+Backend run:
 python -m uvicorn api:app --reload
 
-Terminal 2 run:
+Bot run:
 python bot.py
