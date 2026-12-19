@@ -4,6 +4,10 @@ from analytics import (
     analyze_activity,
     generate_activity_chart
 )
+from config import (
+    ALLOWED_GUILDS,
+    is_authorized_guild
+)
 import discord
 import os
 import httpx
@@ -16,20 +20,23 @@ from api_client import get, post
 
 load_dotenv()
 
-
+    
 class ArgusClient(discord.Client):
     async def setup_hook(self):
-        guild = discord.Object(
-            id=int(os.getenv("DISCORD_GUILD_ID"))
-        )
 
-        tree.copy_global_to(guild=guild)
-        synced = await tree.sync(guild=guild)
+        for guild_id in sorted(ALLOWED_GUILDS):
 
-        print(f"Synced {len(synced)} commands")
+            guild = discord.Object(id=guild_id)
 
-        for command in synced:
-            print(f"Registered: /{command.name}")
+            tree.copy_global_to(guild=guild)
+
+            synced = await tree.sync(guild=guild)
+
+            print(
+                f"Synced {len(synced)} commands "
+                f"to guild {guild_id}"
+            )
+
 
 activity_buffer = ActivityBuffer()
 
@@ -133,6 +140,8 @@ async def statistics(interaction: discord.Interaction):
 
 
 @client.event
+
+@client.event
 async def on_message(message):
 
     if message.author.bot:
@@ -141,15 +150,14 @@ async def on_message(message):
     if message.guild is None:
         return
 
-    if message.guild.id != int(
-        os.getenv("DISCORD_GUILD_ID")
-    ):
+    if not is_authorized_guild(message.guild.id):
         return
 
     activity_buffer.record(
         message.guild.id,
         message.channel.id
     )
+
 
 
 
@@ -171,11 +179,12 @@ async def activity(
     period: str = "all"
 ):
 
+    
     if (
         not interaction.guild
         or not interaction.permissions.manage_guild
-        or interaction.guild.id != int(
-            os.getenv("DISCORD_GUILD_ID")
+        or not is_authorized_guild(
+            interaction.guild.id
         )
     ):
         await interaction.response.send_message(
@@ -250,11 +259,12 @@ async def trends(
     period: str = "7d"
 ):
 
+    
     if (
         not interaction.guild
         or not interaction.permissions.manage_guild
-        or interaction.guild.id != int(
-            os.getenv("DISCORD_GUILD_ID")
+        or not is_authorized_guild(
+            interaction.guild.id
         )
     ):
         await interaction.response.send_message(
@@ -262,6 +272,7 @@ async def trends(
             ephemeral=True
         )
         return
+
 
     await interaction.response.defer(ephemeral=True)
 

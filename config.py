@@ -1,0 +1,43 @@
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+BASE_DIR = Path(__file__).resolve().parent
+
+load_dotenv(BASE_DIR / ".env")
+
+DB_PATH = BASE_DIR / "argus.db"
+
+DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
+
+API_KEY = os.getenv("ARGUS_API_KEY")
+
+API_URL = os.getenv(
+    "ARGUS_API_URL",
+    "http://127.0.0.1:8000"
+)
+
+ALLOWED_GUILDS = frozenset(
+    int(guild_id.strip())
+    for guild_id in os.getenv(
+        "DISCORD_GUILD_IDS", ""
+    ).split(",")
+    if guild_id.strip()
+)
+
+if not ALLOWED_GUILDS:
+    raise RuntimeError(
+        "No authorized Discord servers configured."
+    )
+
+
+def is_authorized_guild(guild_id):
+
+    try:
+        return int(guild_id) in ALLOWED_GUILDS
+
+    except (ValueError, TypeError):
+        return False

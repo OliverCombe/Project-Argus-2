@@ -1,22 +1,18 @@
-
-import os
 import sqlite3
 import secrets
-from uuid import UUID
 
-from pathlib import Path
+from uuid import UUID
 from datetime import datetime, timezone, timedelta
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
-from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
-
-DB_PATH = BASE_DIR / "argus.db"
-API_KEY = os.getenv("ARGUS_API_KEY")
+from config import (
+    DB_PATH,
+    API_KEY,
+    is_authorized_guild
+)
 
 if not API_KEY:
     raise RuntimeError("ARGUS_API_KEY is missing")
@@ -35,6 +31,15 @@ def authenticate(
         raise HTTPException(
             status_code=401,
             detail="Invalid API key"
+        )
+
+def authorize_guild(guild_id: str):
+
+    if not is_authorized_guild(guild_id):
+
+        raise HTTPException(
+            status_code=403,
+            detail="Unauthorized Discord server"
         )
 
 
@@ -103,41 +108,6 @@ def statistics():
     }
 
 
-class DiscordActivity(BaseModel):
-    guild_id: str
-    channel_id: str
-    message_count: int = Field(default=1, ge=1, le=100000)
-
-
-@app.post(
-    "/discord/activity",
-    dependencies=[Depends(authenticate)]
-)
-def record_discord_activity(event: DiscordActivity):
-
-    hour = datetime.now(timezone.utc).replace(
-        minute=0,
-        second=0,
-        microsecond=0
-    ).isoformat()
-
-    with sqlite3.connect(DB_PATH) as db:
-        db.execute("""
-            INSERT INTO discord_activity
-            (guild_id, channel_id, hour, message_count)
-            VALUES (?, ?, ?, ?)
-
-            ON CONFLICT(guild_id, channel_id, hour)
-            DO UPDATE SET message_count =
-                message_count + excluded.message_count
-        """, (
-            event.guild_id,
-            event.channel_id,
-            hour,
-            event.message_count
-        ))
-
-    return {"status": "recorded"}
 
 
 
@@ -149,6 +119,7 @@ def get_discord_activity(
     guild_id: str,
     period: Literal["1h", "24h", "7d", "30d", "all"] = "all"
 ):
+    authorize_guild(guild_id)
 
     periods = {
         "1h": 1,
@@ -211,7 +182,7 @@ def get_discord_trends(
     guild_id: str,
     period: Literal["24h", "7d", "30d"] = "7d"
 ):
-
+    authorize_guild(guild_id)
     periods = {
         "24h": 24,
         "7d": 168,
@@ -284,17 +255,11 @@ class ActivityBatch(BaseModel):
 )
 def record_activity_batch(batch: ActivityBatch):
 
-    allowed_guild = os.getenv("DISCORD_GUILD_ID")
-
     records = []
 
     for event in batch.events:
 
-        if event.guild_id != allowed_guild:
-            raise HTTPException(
-                status_code=403,
-                detail="Unauthorized guild"
-            )
+        authorize_guild(event.guild_id)
 
         if event.hour.tzinfo is None:
             raise HTTPException(
