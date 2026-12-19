@@ -1,4 +1,9 @@
+import asyncio
 
+from analytics import (
+    analyze_activity,
+    generate_activity_chart
+)
 import discord
 import os
 import httpx
@@ -226,5 +231,103 @@ async def activity(
             "Unable to retrieve activity."
         )
 
+
+@tree.command(
+    name="trends",
+    description="Generate historical activity analysis"
+)
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.choices(period=[
+    app_commands.Choice(name="24 hours", value="24h"),
+    app_commands.Choice(name="7 days", value="7d"),
+    app_commands.Choice(name="30 days", value="30d")
+])
+async def trends(
+    interaction: discord.Interaction,
+    period: str = "7d"
+):
+
+    if (
+        not interaction.guild
+        or not interaction.permissions.manage_guild
+        or interaction.guild.id != int(
+            os.getenv("DISCORD_GUILD_ID")
+        )
+    ):
+        await interaction.response.send_message(
+            "Insufficient permissions.",
+            ephemeral=True
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True)
+
+    try:
+
+        data = await get(
+            f"/discord/trends/{interaction.guild.id}"
+            f"?period={period}"
+        )
+
+        timeline = data["timeline"]
+
+        analysis = analyze_activity(timeline)
+
+        chart = await asyncio.to_thread(
+            generate_activity_chart,
+            timeline,
+            period
+        )
+
+        file = discord.File(
+            chart,
+            filename="argus_trends.png"
+        )
+
+        embed = discord.Embed(
+            title="ARGUS | Activity Intelligence",
+            description=f"Reporting period: {period}",
+            color=0x263D56
+        )
+
+        metrics = {
+            "Total messages": f"{analysis['total']:,}",
+            "Hourly mean": f"{analysis['mean']:.2f}",
+            "Hourly median": f"{analysis['median']:.2f}",
+            "Standard deviation": (
+                f"{analysis['standard_deviation']:.2f}"
+            ),
+            "Peak hourly activity": (
+                f"{analysis['peak_messages']:,}"
+            ),
+            "Peak time": (
+                analysis["peak_time"] or "No activity"
+            )
+        }
+
+        for name, value in metrics.items():
+            embed.add_field(
+                name=name,
+                value=value,
+                inline=True
+            )
+
+        embed.set_image(
+            url="attachment://argus_trends.png"
+        )
+
+        embed.set_footer(
+            text="ARGUS Intelligence System | UTC"
+        )
+
+        await interaction.followup.send(
+            embed=embed,
+            file=file
+        )
+
+    except httpx.HTTPError:
+        await interaction.followup.send(
+            "Unable to retrieve historical trends."
+        )
 
 client.run(os.getenv("DISCORD_TOKEN"))
