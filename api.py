@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import secrets
+from uuid import UUID
 
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
@@ -259,4 +260,88 @@ def get_discord_trends(
     return {
         "period": period,
         "timeline": timeline
+    }
+
+
+class ActivityBatchItem(BaseModel):
+    guild_id: str
+    channel_id: str
+    hour: datetime
+    message_count: int = Field(ge=1, le=1000000)
+
+
+class ActivityBatch(BaseModel):
+    batch_id: UUID
+    events: list[ActivityBatchItem] = Field(
+        min_length=1,
+        max_length=5000
+    )
+
+
+@app.post(
+    "/discord/activity/batch",
+    dependencies=[Depends(authenticate)]
+)
+def record_activity_batch(batch: ActivityBatch):
+
+    allowed_guild = os.getenv("DISCORD_GUILD_ID")
+
+    records = []
+
+    for event in batch.events:
+
+        if event.guild_id != allowed_guild:
+            raise HTTPException(
+                status_code=403,
+                detail="Unauthorized guild"
+            )
+
+        if event.hour.tzinfo is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Timestamp must include timezone"
+            )
+
+        hour = event.hour.astimezone(
+            timezone.utc
+        ).replace(
+            minute=0,
+            second=0,
+            microsecond=0
+        ).isoformat()
+
+        records.append((
+            event.guild_id,
+            event.channel_id,
+            hour,
+            event.message_count
+        ))
+
+    with sqlite3.connect(DB_PATH) as db:
+
+        result = db.execute("""
+            INSERT OR IGNORE INTO processed_batches
+            (batch_id)
+            VALUES (?)
+        """, (str(batch.batch_id),))
+
+        if result.rowcount == 0:
+            return {"status": "already_processed"}
+
+        db.executemany("""
+            INSERT INTO discord_activity
+            (guild_id, channel_id, hour, message_count)
+            VALUES (?, ?, ?, ?)
+
+            ON CONFLICT(guild_id, channel_id, hour)
+            DO UPDATE SET message_count =
+                message_count + excluded.message_count
+        """, records)
+
+    return {
+        "status": "recorded",
+        "records": len(records),
+        "messages": sum(
+            event.message_count for event in batch.events
+        )
     }

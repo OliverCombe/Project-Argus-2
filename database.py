@@ -32,4 +32,13 @@ with sqlite3.connect(DB_PATH) as db:
         ON discord_activity(hour)
     """)
 
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS processed_batches (
+            batch_id TEXT PRIMARY KEY,
+            processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+
 print("ARGUS database initialized.")

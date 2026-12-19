@@ -7,6 +7,8 @@ from analytics import (
 import discord
 import os
 import httpx
+from discord.ext import tasks
+from ingestion import ActivityBuffer
 
 from discord import app_commands
 from dotenv import load_dotenv
@@ -29,6 +31,7 @@ class ArgusClient(discord.Client):
         for command in synced:
             print(f"Registered: /{command.name}")
 
+activity_buffer = ActivityBuffer()
 
 client = ArgusClient(
     intents=discord.Intents.default()
@@ -39,7 +42,12 @@ tree = app_commands.CommandTree(client)
 
 @client.event
 async def on_ready():
-    print(f"ARGUS online: {client.user}")
+
+    print(f"ARGUS online as {client.user}")
+
+    if not flush_activity.is_running():
+        flush_activity.start()
+
 
 
 @tree.command(
@@ -123,6 +131,7 @@ async def statistics(interaction: discord.Interaction):
         )
 
 
+
 @client.event
 async def on_message(message):
 
@@ -137,17 +146,11 @@ async def on_message(message):
     ):
         return
 
-    try:
-        await post("/discord/activity", {
-            "guild_id": str(message.guild.id),
-            "channel_id": str(message.channel.id),
-            "message_count": 1
-        })
+    activity_buffer.record(
+        message.guild.id,
+        message.channel.id
+    )
 
-        print("Discord activity recorded.")
-
-    except httpx.HTTPError as error:
-        print(f"Ingestion failed: {error}")
 
 
 
@@ -329,5 +332,18 @@ async def trends(
         await interaction.followup.send(
             "Unable to retrieve historical trends."
         )
+
+
+@tasks.loop(seconds=30)
+async def flush_activity():
+
+    await activity_buffer.flush()
+
+
+@flush_activity.before_loop
+async def before_flush_activity():
+
+    await client.wait_until_ready()
+
 
 client.run(os.getenv("DISCORD_TOKEN"))
