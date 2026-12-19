@@ -4,7 +4,8 @@ from datetime import datetime, timezone, timedelta
 
 from config import (
     DB_PATH,
-    ACTIVITY_RETENTION_DAYS
+    ACTIVITY_RETENTION_DAYS,
+    BATCH_RETENTION_DAYS
 )
 
 
@@ -15,6 +16,10 @@ def run_maintenance():
     cutoff = (
         now - timedelta(days=ACTIVITY_RETENTION_DAYS)
     ).isoformat()
+
+    batch_cutoff = (
+    now - timedelta(days=BATCH_RETENTION_DAYS)
+    ).strftime("%Y-%m-%d %H:%M:%S")
 
     with sqlite3.connect(DB_PATH, timeout=30) as db:
 
@@ -46,11 +51,18 @@ def run_maintenance():
             WHERE minute < ?
         """, (cutoff,)).rowcount
 
+        batches_deleted = db.execute("""
+            DELETE FROM processed_batches
+            WHERE processed_at < ?
+        """, (
+            batch_cutoff,)).rowcount
+
     return {
         "timestamp": now.isoformat(),
         "activity_deleted": activity_deleted,
         "coverage_deleted": coverage_deleted,
         "heartbeats_deleted": heartbeats_deleted,
+        "processed_batches_deleted": batches_deleted,
     }
 
 

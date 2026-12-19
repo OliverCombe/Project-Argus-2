@@ -80,3 +80,16 @@ if not (
     raise RuntimeError(
         "Invalid coverage thresholds."
     )
+
+MAX_BATCH_AGE_DAYS = int(
+    os.getenv("MAX_BATCH_AGE_DAYS", "7")
+)
+
+if not (
+    0 < MAX_BATCH_AGE_DAYS
+    < BATCH_RETENTION_DAYS
+    <= ACTIVITY_RETENTION_DAYS
+):
+    raise RuntimeError(
+        "Invalid batch retention configuration."
+    )

@@ -1,13 +1,18 @@
 import asyncio
 import json
 import sqlite3
+from datetime import datetime, timezone, timedelta
+
+from config import (
+    QUEUE_DB_PATH,
+    MAX_BATCH_AGE_DAYS
+)
 
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import httpx
 
-from config import QUEUE_DB_PATH
 from api_client import post
 
 
@@ -165,15 +170,18 @@ class ActivityBuffer:
 
             batch = {
                 "batch_id": str(uuid4()),
+                "created_at": datetime.now(
+                timezone.utc
+                ).isoformat(),
                 "events": events
-            }
+                }
 
             db.execute("""
                 INSERT INTO pending_batches (
-                    batch_id,
-                    payload,
-                    created_at
-                )
+                batch["batch_id"],
+                json.dumps(batch),
+                batch["created_at"]
+            )
 
                 VALUES (?, ?, ?)
             """, (
@@ -234,6 +242,26 @@ class ActivityBuffer:
                         response
                     )
 
+            except httpx.HTTPStatusError as error:
+
+                if error.response.status_code == 410:
+
+                    print(
+                        "Discarding expired batch:",
+                        batch["batch_id"]
+                    )
+
+                    await asyncio.to_thread(
+                        self.acknowledge_batch,
+                        batch["batch_id"]
+                    )
+
+                else:
+
+                    print(
+                        "Activity batch retained for retry:",
+                        error
+                    )
             except httpx.HTTPError as error:
 
                 print(
@@ -275,3 +303,36 @@ class ActivityBuffer:
                 queued[1] + pending_messages
             )
         }
+    
+    def expire_old_activity(self):
+
+        cutoff = datetime.now(timezone.utc) - timedelta(
+            days=MAX_BATCH_AGE_DAYS
+        )
+
+        oldest_hour = cutoff.replace(
+            minute=0,
+            second=0,
+            microsecond=0
+        )
+
+        with self.connect() as db:
+
+            queued_deleted = db.execute("""
+                DELETE FROM queued_activity
+                WHERE hour < ?
+            """, (
+                oldest_hour.isoformat(),
+            )).rowcount
+
+            batches_deleted = db.execute("""
+                DELETE FROM pending_batches
+                WHERE created_at < ?
+            """, (
+                cutoff.isoformat(),
+            )).rowcount
+
+        return {
+            "queued_records_deleted": queued_deleted,
+            "pending_batches_deleted": batches_deleted
+    }

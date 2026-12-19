@@ -8,6 +8,7 @@ from config import MAINTENANCE_INTERVAL_HOURS
 from uuid import UUID
 from datetime import datetime, timezone, timedelta
 from typing import Literal
+from config import MAX_BATCH_AGE_DAYS
 from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 from config import (
@@ -333,12 +334,46 @@ class ActivityBatchItem(BaseModel):
 
 
 class ActivityBatch(BaseModel):
+
     batch_id: UUID
+
+    created_at: datetime
+
     events: list[ActivityBatchItem] = Field(
         min_length=1,
         max_length=5000
     )
 
+now = datetime.now(timezone.utc)
+
+if batch.created_at.utcoffset() is None:
+
+    raise HTTPException(
+        status_code=422,
+        detail="Batch timestamp must include timezone."
+    )
+
+created_at = batch.created_at.astimezone(
+    timezone.utc
+)
+
+cutoff = now - timedelta(
+    days=MAX_BATCH_AGE_DAYS
+)
+
+if created_at < cutoff:
+
+    raise HTTPException(
+        status_code=410,
+        detail="Batch has expired."
+    )
+
+if created_at > now + timedelta(minutes=5):
+
+    raise HTTPException(
+        status_code=422,
+        detail="Batch timestamp is in the future."
+    )
 
 @app.post(
     "/discord/activity/batch",
@@ -358,6 +393,11 @@ def record_activity_batch(batch: ActivityBatch):
                 detail="Timestamp must include timezone"
             )
 
+        oldest_hour = cutoff.replace(
+            minute=0,
+            second=0,
+            microsecond=0
+        )
         hour = event.hour.astimezone(
             timezone.utc
         ).replace(
