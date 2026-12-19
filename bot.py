@@ -145,12 +145,23 @@ async def on_message(message):
         print(f"Ingestion failed: {error}")
 
 
+
 @tree.command(
     name="activity",
-    description="Retrieve Discord server activity"
+    description="Retrieve historical Discord server activity"
 )
 @app_commands.default_permissions(manage_guild=True)
-async def activity(interaction: discord.Interaction):
+@app_commands.choices(period=[
+    app_commands.Choice(name="Current hour", value="1h"),
+    app_commands.Choice(name="24 hourly buckets", value="24h"),
+    app_commands.Choice(name="7 days", value="7d"),
+    app_commands.Choice(name="30 days", value="30d"),
+    app_commands.Choice(name="All time", value="all")
+])
+async def activity(
+    interaction: discord.Interaction,
+    period: str = "all"
+):
 
     if (
         not interaction.guild
@@ -170,10 +181,12 @@ async def activity(interaction: discord.Interaction):
     try:
         data = await get(
             f"/discord/activity/{interaction.guild.id}"
+            f"?period={period}"
         )
 
         embed = discord.Embed(
             title="ARGUS | Server Activity",
+            description=f"Reporting period: {period}",
             color=0x263D56
         )
 
@@ -188,14 +201,22 @@ async def activity(interaction: discord.Interaction):
             channel_id = channel["channel_id"]
             count = channel["messages"]
 
+            percentage = (
+                count / data["total_messages"] * 100
+                if data["total_messages"] else 0
+            )
+
             embed.add_field(
                 name=f"Channel {channel_id}",
-                value=f"<#{channel_id}> — {count:,} messages",
+                value=(
+                    f"<#{channel_id}>\n"
+                    f"{count:,} messages ({percentage:.1f}%)"
+                ),
                 inline=False
             )
 
         embed.set_footer(
-            text="ARGUS Intelligence System"
+            text="ARGUS Intelligence System | UTC"
         )
 
         await interaction.followup.send(embed=embed)
@@ -204,5 +225,6 @@ async def activity(interaction: discord.Interaction):
         await interaction.followup.send(
             "Unable to retrieve activity."
         )
+
 
 client.run(os.getenv("DISCORD_TOKEN"))

@@ -4,7 +4,7 @@ import sqlite3
 import secrets
 
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Header, Depends
@@ -139,29 +139,58 @@ def record_discord_activity(event: DiscordActivity):
     return {"status": "recorded"}
 
 
+
 @app.get(
     "/discord/activity/{guild_id}",
     dependencies=[Depends(authenticate)]
 )
-def get_discord_activity(guild_id: str):
+def get_discord_activity(
+    guild_id: str,
+    period: Literal["1h", "24h", "7d", "30d", "all"] = "all"
+):
+
+    periods = {
+        "1h": 1,
+        "24h": 24,
+        "7d": 168,
+        "30d": 720
+    }
+
+    conditions = ["guild_id = ?"]
+    parameters = [guild_id]
+
+    if period != "all":
+        current_hour = datetime.now(timezone.utc).replace(
+            minute=0, second=0, microsecond=0
+        )
+
+        cutoff = current_hour - timedelta(
+            hours=periods[period] - 1
+        )
+
+        conditions.append("hour >= ?")
+        parameters.append(cutoff.isoformat())
+
+    where_clause = " AND ".join(conditions)
 
     with sqlite3.connect(DB_PATH) as db:
 
-        total = db.execute("""
+        total = db.execute(f"""
             SELECT COALESCE(SUM(message_count), 0)
             FROM discord_activity
-            WHERE guild_id = ?
-        """, (guild_id,)).fetchone()[0]
+            WHERE {where_clause}
+        """, parameters).fetchone()[0]
 
-        channels = db.execute("""
+        channels = db.execute(f"""
             SELECT channel_id, SUM(message_count)
             FROM discord_activity
-            WHERE guild_id = ?
+            WHERE {where_clause}
             GROUP BY channel_id
             ORDER BY SUM(message_count) DESC
-        """, (guild_id,)).fetchall()
+        """, parameters).fetchall()
 
     return {
+        "period": period,
         "total_messages": total,
         "channels": [
             {
@@ -171,3 +200,4 @@ def get_discord_activity(guild_id: str):
             for channel_id, count in channels
         ]
     }
+
