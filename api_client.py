@@ -23,3 +23,17 @@ async def get(endpoint):
 
         response.raise_for_status()
         return response.json()
+
+
+async def post(endpoint, data):
+    async with httpx.AsyncClient(timeout=10) as client:
+
+        response = await client.post(
+            f"{API_URL}{endpoint}",
+            headers={"x-api-key": API_KEY},
+            json=data
+        )
+
+        response.raise_for_status()
+
+        return response.json()

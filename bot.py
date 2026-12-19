@@ -5,7 +5,7 @@ import httpx
 
 from discord import app_commands
 from dotenv import load_dotenv
-from api_client import get
+from api_client import get, post
 
 load_dotenv()
 
@@ -117,5 +117,92 @@ async def statistics(interaction: discord.Interaction):
             "Unable to retrieve database statistics."
         )
 
+
+@client.event
+async def on_message(message):
+
+    if message.author.bot:
+        return
+
+    if message.guild is None:
+        return
+
+    if message.guild.id != int(
+        os.getenv("DISCORD_GUILD_ID")
+    ):
+        return
+
+    try:
+        await post("/discord/activity", {
+            "guild_id": str(message.guild.id),
+            "channel_id": str(message.channel.id),
+            "message_count": 1
+        })
+
+        print("Discord activity recorded.")
+
+    except httpx.HTTPError as error:
+        print(f"Ingestion failed: {error}")
+
+
+@tree.command(
+    name="activity",
+    description="Retrieve Discord server activity"
+)
+@app_commands.default_permissions(manage_guild=True)
+async def activity(interaction: discord.Interaction):
+
+    if (
+        not interaction.guild
+        or not interaction.permissions.manage_guild
+        or interaction.guild.id != int(
+            os.getenv("DISCORD_GUILD_ID")
+        )
+    ):
+        await interaction.response.send_message(
+            "Insufficient permissions.",
+            ephemeral=True
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True)
+
+    try:
+        data = await get(
+            f"/discord/activity/{interaction.guild.id}"
+        )
+
+        embed = discord.Embed(
+            title="ARGUS | Server Activity",
+            color=0x263D56
+        )
+
+        embed.add_field(
+            name="Total recorded messages",
+            value=f"{data['total_messages']:,}",
+            inline=False
+        )
+
+        for channel in data["channels"][:20]:
+
+            channel_id = channel["channel_id"]
+            count = channel["messages"]
+
+            embed.add_field(
+                name=f"Channel {channel_id}",
+                value=f"<#{channel_id}> — {count:,} messages",
+                inline=False
+            )
+
+        embed.set_footer(
+            text="ARGUS Intelligence System"
+        )
+
+        await interaction.followup.send(embed=embed)
+
+    except httpx.HTTPError:
+        await interaction.followup.send(
+            "Unable to retrieve activity."
+        )
 
 client.run(os.getenv("DISCORD_TOKEN"))

@@ -100,3 +100,74 @@ def statistics():
         "total_events": total,
         "breakdown": dict(breakdown)
     }
+
+
+class DiscordActivity(BaseModel):
+    guild_id: str
+    channel_id: str
+    message_count: int = Field(default=1, ge=1, le=100000)
+
+
+@app.post(
+    "/discord/activity",
+    dependencies=[Depends(authenticate)]
+)
+def record_discord_activity(event: DiscordActivity):
+
+    hour = datetime.now(timezone.utc).replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    ).isoformat()
+
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
+            INSERT INTO discord_activity
+            (guild_id, channel_id, hour, message_count)
+            VALUES (?, ?, ?, ?)
+
+            ON CONFLICT(guild_id, channel_id, hour)
+            DO UPDATE SET message_count =
+                message_count + excluded.message_count
+        """, (
+            event.guild_id,
+            event.channel_id,
+            hour,
+            event.message_count
+        ))
+
+    return {"status": "recorded"}
+
+
+@app.get(
+    "/discord/activity/{guild_id}",
+    dependencies=[Depends(authenticate)]
+)
+def get_discord_activity(guild_id: str):
+
+    with sqlite3.connect(DB_PATH) as db:
+
+        total = db.execute("""
+            SELECT COALESCE(SUM(message_count), 0)
+            FROM discord_activity
+            WHERE guild_id = ?
+        """, (guild_id,)).fetchone()[0]
+
+        channels = db.execute("""
+            SELECT channel_id, SUM(message_count)
+            FROM discord_activity
+            WHERE guild_id = ?
+            GROUP BY channel_id
+            ORDER BY SUM(message_count) DESC
+        """, (guild_id,)).fetchall()
+
+    return {
+        "total_messages": total,
+        "channels": [
+            {
+                "channel_id": channel_id,
+                "messages": count
+            }
+            for channel_id, count in channels
+        ]
+    }
