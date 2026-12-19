@@ -22,8 +22,10 @@ load_dotenv()
 
     
 class ArgusClient(discord.Client):
+
     async def setup_hook(self):
 
+        # Register commands in authorized servers
         for guild_id in sorted(ALLOWED_GUILDS):
 
             guild = discord.Object(id=guild_id)
