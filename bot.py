@@ -309,18 +309,50 @@ async def trends(
             color=0x263D56
         )
 
+        def format_metric(value):
+
+            if value is None:
+                return "Insufficient data"
+
+            return f"{value:,.2f}"
+
         metrics = {
-            "Total messages": f"{analysis['total']:,}",
-            "Hourly mean": f"{analysis['mean']:.2f}",
-            "Hourly median": f"{analysis['median']:.2f}",
-            "Standard deviation": (
-                f"{analysis['standard_deviation']:.2f}"
+            "Total recorded messages": (
+                f"{analysis['total']:,}"
             ),
-            "Peak hourly activity": (
-                f"{analysis['peak_messages']:,}"
+
+            "Reliable recorded messages": (
+                f"{analysis['reliable_total']:,}"
             ),
+
+            "Hourly mean": format_metric(
+                analysis["mean"]
+            ),
+
+            "Hourly median": format_metric(
+                analysis["median"]
+            ),
+
+            "Standard deviation": format_metric(
+                analysis["standard_deviation"]
+            ),
+
+            "Peak hourly activity": format_metric(
+                analysis["peak_messages"]
+            ),
+
             "Peak time": (
-                analysis["peak_time"] or "No activity"
+                analysis["peak_time"]
+                or "No reliable peak"
+            ),
+
+            "Reliable observations": (
+                f"{analysis['reliable_hours']}/"
+                f"{analysis['total_hours']}"
+            ),
+
+            "Reliable observation rate": (
+                f"{analysis['reliable_percentage']:.2f}%"
             )
         }
 
@@ -330,13 +362,29 @@ async def trends(
                 value=value,
                 inline=True
             )
+        
+        quality = analysis["quality_counts"]
+
+        embed.add_field(
+            name="Observation quality",
+            value=(
+                f"Reliable: {quality['reliable']}\n"
+                f"Partial: {quality['partial']}\n"
+                f"Insufficient: {quality['insufficient']}\n"
+                f"Unknown: {quality['unknown']}"
+            ),
+            inline=False
+        )
 
         embed.set_image(
             url="attachment://argus_trends.png"
         )
 
         embed.set_footer(
-            text="ARGUS Intelligence System | UTC"
+            text=(
+                "Statistics use reliable completed "
+                "hours only | UTC"
+            )
         )
 
         await interaction.followup.send(

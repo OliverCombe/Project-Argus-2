@@ -62,3 +62,19 @@ if min(
     raise RuntimeError(
         "Retention and maintenance settings must be positive."
     )
+
+RELIABLE_COVERAGE_THRESHOLD = float(
+    os.getenv("RELIABLE_COVERAGE_THRESHOLD", "0.95")
+)
+
+PARTIAL_COVERAGE_THRESHOLD = float(
+    os.getenv("PARTIAL_COVERAGE_THRESHOLD", "0.50")
+)
+
+if not (
+    0 < PARTIAL_COVERAGE_THRESHOLD
+    < RELIABLE_COVERAGE_THRESHOLD <= 1
+):
+    raise RuntimeError(
+        "Invalid coverage thresholds."
+    )

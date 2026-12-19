@@ -15,6 +15,10 @@ from config import (
     API_KEY,
     is_authorized_guild
 )
+from config import (
+    RELIABLE_COVERAGE_THRESHOLD,
+    PARTIAL_COVERAGE_THRESHOLD
+)
 
 if not API_KEY:
     raise RuntimeError("ARGUS_API_KEY is missing")
@@ -233,7 +237,9 @@ def get_discord_trends(
     guild_id: str,
     period: Literal["24h", "7d", "30d"] = "7d"
 ):
+
     authorize_guild(guild_id)
+
     periods = {
         "24h": 24,
         "7d": 168,
@@ -243,28 +249,42 @@ def get_discord_trends(
     hours = periods[period]
 
     current_hour = datetime.now(timezone.utc).replace(
-        minute=0, second=0, microsecond=0
+        minute=0,
+        second=0,
+        microsecond=0
     )
 
-    cutoff = current_hour - timedelta(hours=hours - 1)
+    cutoff = current_hour - timedelta(hours=hours)
 
     with sqlite3.connect(DB_PATH) as db:
 
-        records = db.execute("""
+        activity_records = db.execute("""
             SELECT hour, SUM(message_count)
             FROM discord_activity
             WHERE guild_id = ?
             AND hour >= ?
-            AND hour <= ?
+            AND hour < ?
             GROUP BY hour
-            ORDER BY hour ASC
         """, (
             guild_id,
             cutoff.isoformat(),
             current_hour.isoformat()
         )).fetchall()
 
-    recorded = dict(records)
+        coverage_records = db.execute("""
+            SELECT hour, heartbeat_count
+            FROM collection_coverage
+            WHERE guild_id = ?
+            AND hour >= ?
+            AND hour < ?
+        """, (
+            guild_id,
+            cutoff.isoformat(),
+            current_hour.isoformat()
+        )).fetchall()
+
+    activity = dict(activity_records)
+    coverage = dict(coverage_records)
 
     timeline = []
 
@@ -274,9 +294,29 @@ def get_discord_trends(
             cutoff + timedelta(hours=i)
         ).isoformat()
 
+        messages = activity.get(timestamp, 0)
+        heartbeats = coverage.get(timestamp, 0)
+
+        coverage_ratio = min(heartbeats / 60, 1.0)
+
+        if heartbeats == 0:
+            quality = "unknown"
+
+        elif coverage_ratio >= RELIABLE_COVERAGE_THRESHOLD:
+            quality = "reliable"
+
+        elif coverage_ratio >= PARTIAL_COVERAGE_THRESHOLD:
+            quality = "partial"
+
+        else:
+            quality = "insufficient"
+
         timeline.append({
             "timestamp": timestamp,
-            "messages": recorded.get(timestamp, 0)
+            "messages": messages,
+            "heartbeats": heartbeats,
+            "coverage": coverage_ratio,
+            "quality": quality
         })
 
     return {

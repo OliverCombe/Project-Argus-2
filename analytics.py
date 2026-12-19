@@ -13,24 +13,78 @@ import matplotlib.dates as mdates
 
 def analyze_activity(timeline):
 
-    counts = [
-        item["messages"] for item in timeline
+    reliable = [
+        item for item in timeline
+        if item["quality"] == "reliable"
     ]
 
+    counts = [
+        item["messages"] for item in reliable
+    ]
+
+    total_hours = len(timeline)
+
+    quality_counts = {
+        quality: sum(
+            item["quality"] == quality
+            for item in timeline
+        )
+        for quality in (
+            "reliable",
+            "partial",
+            "insufficient",
+            "unknown"
+        )
+    }
+
     peak = max(
-        timeline,
-        key=lambda item: item["messages"]
+        reliable,
+        key=lambda item: item["messages"],
+        default=None
     )
 
     return {
-        "total": sum(counts),
-        "mean": statistics.mean(counts),
-        "median": statistics.median(counts),
-        "standard_deviation": statistics.pstdev(counts),
-        "peak_messages": peak["messages"],
+        "total": sum(
+            item["messages"] for item in timeline
+        ),
+
+        "reliable_total": sum(counts),
+
+        "mean": (
+            statistics.mean(counts)
+            if counts else None
+        ),
+
+        "median": (
+            statistics.median(counts)
+            if counts else None
+        ),
+
+        "standard_deviation": (
+            statistics.pstdev(counts)
+            if counts else None
+        ),
+
+        "peak_messages": (
+            peak["messages"] if peak else None
+        ),
+
         "peak_time": (
-            peak["timestamp"] if peak["messages"] else None
-        )
+            peak["timestamp"]
+            if peak and peak["messages"] > 0
+            else None
+        ),
+
+        "total_hours": total_hours,
+
+        "reliable_hours": len(reliable),
+
+        "reliable_percentage": (
+            len(reliable) / total_hours * 100
+            if total_hours else 0
+        ),
+
+        "quality_counts": quality_counts
     }
 
 
@@ -41,46 +95,62 @@ def generate_activity_chart(timeline, period):
         for item in timeline
     ]
 
-    counts = [
-        item["messages"] for item in timeline
+    reliable_counts = [
+        item["messages"]
+        if item["quality"] == "reliable"
+        else float("nan")
+        for item in timeline
     ]
 
     fig, ax = plt.subplots(figsize=(12, 5))
 
-    fig.patch.set_facecolor("#111827")
-    ax.set_facecolor("#111827")
-
     ax.plot(
         timestamps,
-        counts,
-        color="#60A5FA",
-        linewidth=1.5
+        reliable_counts,
+        marker=".",
+        linewidth=1.5,
+        label="Reliable observations"
     )
 
-    ax.fill_between(
-        timestamps,
-        counts,
-        color="#60A5FA",
-        alpha=0.15
-    )
+    for quality, marker in (
+        ("partial", "^"),
+        ("insufficient", "x"),
+        ("unknown", "s")
+    ):
+
+        observations = [
+            item for item in timeline
+            if item["quality"] == quality
+        ]
+
+        if observations:
+
+            ax.scatter(
+                [
+                    datetime.fromisoformat(
+                        item["timestamp"]
+                    )
+                    for item in observations
+                ],
+                [
+                    item["messages"]
+                    for item in observations
+                ],
+                marker=marker,
+                alpha=0.6,
+                label=quality.capitalize()
+            )
 
     ax.set_title(
-        f"ARGUS | Activity Trends ({period})",
-        color="white",
-        fontsize=16,
-        pad=20
+        f"ARGUS | Coverage-Aware Activity ({period})"
     )
 
-    ax.set_ylabel("Messages per hour", color="white")
-    ax.set_xlabel("Time (UTC)", color="white")
-
-    ax.tick_params(colors="#9CA3AF")
-    ax.grid(alpha=0.15)
-
+    ax.set_ylabel("Recorded messages per hour")
+    ax.set_xlabel("Time (UTC)")
     ax.set_ylim(bottom=0)
 
-    for spine in ax.spines.values():
-        spine.set_color("#374151")
+    ax.grid(alpha=0.15)
+    ax.legend()
 
     locator = mdates.AutoDateLocator()
 
@@ -97,12 +167,10 @@ def generate_activity_chart(timeline, period):
     fig.savefig(
         buffer,
         format="png",
-        dpi=150,
-        facecolor=fig.get_facecolor()
+        dpi=150
     )
 
     plt.close(fig)
-
     buffer.seek(0)
 
     return buffer
