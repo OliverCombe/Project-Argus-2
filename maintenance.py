@@ -41,10 +41,16 @@ def run_maintenance():
             coverage_deleted
         ))
 
+        heartbeats_deleted = db.execute("""
+            DELETE FROM collection_heartbeats
+            WHERE minute < ?
+        """, (cutoff,)).rowcount
+
     return {
         "timestamp": now.isoformat(),
         "activity_deleted": activity_deleted,
-        "coverage_deleted": coverage_deleted
+        "coverage_deleted": coverage_deleted,
+        "heartbeats_deleted": heartbeats_deleted,
     }
 
 

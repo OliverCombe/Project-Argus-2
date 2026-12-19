@@ -57,6 +57,9 @@ async def on_ready():
     if not flush_activity.is_running():
         flush_activity.start()
 
+    if not send_heartbeats.is_running():
+        send_heartbeats.start()
+
 
 
 @tree.command(
@@ -358,5 +361,110 @@ async def before_flush_activity():
 
     await client.wait_until_ready()
 
+@tasks.loop(seconds=60)
+async def send_heartbeats():
+
+    if not client.is_ready():
+        return
+
+    for guild in client.guilds:
+
+        if not is_authorized_guild(guild.id):
+            continue
+
+        if guild.unavailable:
+            continue
+
+        try:
+
+            await post("/discord/heartbeat", {
+                "guild_id": str(guild.id)
+            })
+
+        except httpx.HTTPError as error:
+
+            print(
+                f"Heartbeat failed for guild "
+                f"{guild.id}: {error}"
+            )
+
+
+@send_heartbeats.before_loop
+async def before_heartbeats():
+
+    await client.wait_until_ready()
+
+@tree.command(
+    name="coverage",
+    description="Retrieve ARGUS collection coverage"
+)
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.choices(period=[
+    app_commands.Choice(name="24 hours", value="24h"),
+    app_commands.Choice(name="7 days", value="7d"),
+    app_commands.Choice(name="30 days", value="30d")
+])
+async def coverage(
+    interaction: discord.Interaction,
+    period: str = "24h"
+):
+
+    if (
+        not interaction.guild
+        or not interaction.permissions.manage_guild
+        or not is_authorized_guild(
+            interaction.guild.id
+        )
+    ):
+        await interaction.response.send_message(
+            "Insufficient permissions.",
+            ephemeral=True
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True)
+
+    try:
+
+        data = await get(
+            f"/discord/coverage/{interaction.guild.id}"
+            f"?period={period}"
+        )
+
+        percentage = data["coverage_percentage"]
+
+        embed = discord.Embed(
+            title="ARGUS | Collection Coverage",
+            description=f"Reporting period: {period}",
+            color=0x263D56
+        )
+
+        embed.add_field(
+            name="Estimated coverage",
+            value=f"{percentage:.2f}%",
+            inline=False
+        )
+
+        embed.add_field(
+            name="Recorded heartbeats",
+            value=f"{data['total_heartbeats']:,}"
+        )
+
+        embed.add_field(
+            name="Expected heartbeats",
+            value=f"{data['expected_heartbeats']:,}"
+        )
+
+        embed.set_footer(
+            text="Completed hours only | UTC"
+        )
+
+        await interaction.followup.send(embed=embed)
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "Unable to retrieve collection coverage."
+        )
 
 client.run(os.getenv("DISCORD_TOKEN"))

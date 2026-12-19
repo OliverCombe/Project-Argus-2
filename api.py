@@ -376,6 +376,7 @@ def database_health():
             "processed_batches",
             "collection_coverage",
             "maintenance_log"
+            "collection_heartbeats"
         ]
 
         counts = {}
@@ -405,4 +406,136 @@ def database_health():
             last_maintenance[0]
             if last_maintenance else None
         )
+    }
+
+class Heartbeat(BaseModel):
+    guild_id: str
+
+
+@app.post(
+    "/discord/heartbeat",
+    dependencies=[Depends(authenticate)]
+)
+def record_heartbeat(heartbeat: Heartbeat):
+
+    authorize_guild(heartbeat.guild_id)
+
+    now = datetime.now(timezone.utc)
+
+    minute = now.replace(
+        second=0,
+        microsecond=0
+    ).isoformat()
+
+    hour = now.replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    ).isoformat()
+
+    with sqlite3.connect(DB_PATH, timeout=30) as db:
+
+        result = db.execute("""
+            INSERT OR IGNORE INTO collection_heartbeats
+            (guild_id, minute)
+            VALUES (?, ?)
+        """, (
+            heartbeat.guild_id,
+            minute
+        ))
+
+        if result.rowcount == 0:
+            return {"status": "already_recorded"}
+
+        db.execute("""
+            INSERT INTO collection_coverage
+            (guild_id, hour, heartbeat_count)
+            VALUES (?, ?, 1)
+
+            ON CONFLICT(guild_id, hour)
+            DO UPDATE SET heartbeat_count =
+                heartbeat_count + 1
+        """, (
+            heartbeat.guild_id,
+            hour
+        ))
+
+    return {"status": "recorded"}
+
+@app.get(
+    "/discord/coverage/{guild_id}",
+    dependencies=[Depends(authenticate)]
+)
+def get_collection_coverage(
+    guild_id: str,
+    period: Literal["24h", "7d", "30d"] = "24h"
+):
+
+    authorize_guild(guild_id)
+
+    periods = {
+        "24h": 24,
+        "7d": 168,
+        "30d": 720
+    }
+
+    hours = periods[period]
+
+    current_hour = datetime.now(timezone.utc).replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    )
+
+    # Exclude the incomplete current hour.
+    cutoff = current_hour - timedelta(hours=hours)
+
+    with sqlite3.connect(DB_PATH) as db:
+
+        records = db.execute("""
+            SELECT hour, heartbeat_count
+            FROM collection_coverage
+            WHERE guild_id = ?
+            AND hour >= ?
+            AND hour < ?
+            ORDER BY hour ASC
+        """, (
+            guild_id,
+            cutoff.isoformat(),
+            current_hour.isoformat()
+        )).fetchall()
+
+    recorded = dict(records)
+
+    timeline = []
+
+    for i in range(hours):
+
+        timestamp = (
+            cutoff + timedelta(hours=i)
+        ).isoformat()
+
+        count = recorded.get(timestamp, 0)
+
+        timeline.append({
+            "timestamp": timestamp,
+            "heartbeats": count,
+            "coverage": min(count / 60, 1.0)
+        })
+
+    total_heartbeats = sum(
+        item["heartbeats"] for item in timeline
+    )
+
+    expected_heartbeats = hours * 60
+
+    return {
+        "period": period,
+        "total_heartbeats": total_heartbeats,
+        "expected_heartbeats": expected_heartbeats,
+        "coverage_percentage": round(
+            total_heartbeats / expected_heartbeats * 100,
+            2
+        ),
+        "timeline": timeline
     }
