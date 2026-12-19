@@ -12,7 +12,17 @@ load_dotenv()
 
 class ArgusClient(discord.Client):
     async def setup_hook(self):
-        await tree.sync()
+        guild = discord.Object(
+            id=int(os.getenv("DISCORD_GUILD_ID"))
+        )
+
+        tree.copy_global_to(guild=guild)
+        synced = await tree.sync(guild=guild)
+
+        print(f"Synced {len(synced)} commands")
+
+        for command in synced:
+            print(f"Registered: /{command.name}")
 
 
 client = ArgusClient(
