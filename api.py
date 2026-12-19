@@ -1,13 +1,15 @@
 import sqlite3
 import secrets
-
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from maintenance import run_maintenance
+from config import MAINTENANCE_INTERVAL_HOURS
 from uuid import UUID
 from datetime import datetime, timezone, timedelta
 from typing import Literal
-
 from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
-
 from config import (
     DB_PATH,
     API_KEY,
@@ -17,10 +19,59 @@ from config import (
 if not API_KEY:
     raise RuntimeError("ARGUS_API_KEY is missing")
 
+logger = logging.getLogger("uvicorn.error")
+
+
+async def maintenance_loop():
+
+    while True:
+
+        try:
+
+            result = await asyncio.to_thread(
+                run_maintenance
+            )
+
+            logger.info(
+                "ARGUS maintenance: %s", result
+            )
+
+        except Exception:
+
+            logger.exception(
+                "ARGUS maintenance failed"
+            )
+
+        await asyncio.sleep(
+            MAINTENANCE_INTERVAL_HOURS * 3600
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    task = asyncio.create_task(
+        maintenance_loop()
+    )
+
+    try:
+        yield
+
+    finally:
+
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 app = FastAPI(
     title="ARGUS Intelligence API",
     description="Gameplay telemetry and aggregate analytics",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan
 )
 
 
@@ -308,5 +359,50 @@ def record_activity_batch(batch: ActivityBatch):
         "records": len(records),
         "messages": sum(
             event.message_count for event in batch.events
+        )
+    }
+
+@app.get(
+    "/system/database",
+    dependencies=[Depends(authenticate)]
+)
+def database_health():
+
+    with sqlite3.connect(DB_PATH) as db:
+
+        tables = [
+            "events",
+            "discord_activity",
+            "processed_batches",
+            "collection_coverage",
+            "maintenance_log"
+        ]
+
+        counts = {}
+
+        for table in tables:
+
+            counts[table] = db.execute(
+                f"SELECT COUNT(*) FROM {table}"
+            ).fetchone()[0]
+
+        integrity = db.execute(
+            "PRAGMA quick_check"
+        ).fetchone()[0]
+
+        last_maintenance = db.execute("""
+            SELECT timestamp
+            FROM maintenance_log
+            ORDER BY maintenance_id DESC
+            LIMIT 1
+        """).fetchone()
+
+    return {
+        "integrity": integrity,
+        "database_size_bytes": DB_PATH.stat().st_size,
+        "tables": counts,
+        "last_maintenance": (
+            last_maintenance[0]
+            if last_maintenance else None
         )
     }

@@ -41,3 +41,24 @@ def is_authorized_guild(guild_id):
 
     except (ValueError, TypeError):
         return False
+
+ACTIVITY_RETENTION_DAYS = int(
+    os.getenv("ACTIVITY_RETENTION_DAYS", "90")
+)
+
+BATCH_RETENTION_DAYS = int(
+    os.getenv("BATCH_RETENTION_DAYS", "30")
+)
+
+MAINTENANCE_INTERVAL_HOURS = int(
+    os.getenv("MAINTENANCE_INTERVAL_HOURS", "6")
+)
+
+if min(
+    ACTIVITY_RETENTION_DAYS,
+    BATCH_RETENTION_DAYS,
+    MAINTENANCE_INTERVAL_HOURS
+) <= 0:
+    raise RuntimeError(
+        "Retention and maintenance settings must be positive."
+    )

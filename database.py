@@ -40,5 +40,28 @@ with sqlite3.connect(DB_PATH) as db:
         )
     """)
 
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS collection_coverage (
+            guild_id TEXT NOT NULL,
+            hour TEXT NOT NULL,
+            heartbeat_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (guild_id, hour)
+        )
+    """)
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS maintenance_log (
+            maintenance_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            activity_deleted INTEGER NOT NULL,
+            coverage_deleted INTEGER NOT NULL
+        )
+    """)
+
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_coverage_hour
+        ON collection_coverage(hour)
+    """)
+
 
 print("ARGUS database initialized.")
