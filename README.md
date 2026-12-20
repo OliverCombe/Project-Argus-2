@@ -6,3 +6,8 @@ python -m uvicorn api:app --reload
 
 Bot manual run:
 python bot.py
+
+I use Ruff for static analysis. Bash code test:
+python -m ruff check . --select F821
+
+My bash copy-pastes^
