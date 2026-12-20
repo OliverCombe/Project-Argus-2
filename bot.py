@@ -1919,9 +1919,9 @@ def main():
         activity_buffer.db_path
     )
 
-    client.run(
-        os.getenv("DISCORD_TOKEN")
-    )
+    from security.bot_token import read_token
+
+    client.run(os.getenv("DISCORD_TOKEN") or read_token())
 
 
 if __name__ == "__main__":

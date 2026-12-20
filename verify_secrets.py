@@ -57,6 +57,13 @@ def audit(root, environment):
     except CredentialConfigurationError as exc:
         problems.append(str(exc))
 
+    if "DISCORD_TOKEN" not in values:
+        from security.bot_token import read_token
+
+        try:
+            values["DISCORD_TOKEN"] = read_token()
+        except (OSError, ValueError):
+            problems.append("Cannot verify private Discord token file.")
     token = values.get("DISCORD_TOKEN")
     if not token or not token.strip():
         problems.append("Missing DISCORD_TOKEN.")

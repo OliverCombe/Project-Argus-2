@@ -36,6 +36,10 @@ def audit(root):
     if path.is_symlink() or not path.is_file():
         raise ValueError("Missing local configuration")
     values = dotenv_values(path, interpolate=False)
+    if "DISCORD_TOKEN" not in values:
+        from security.bot_token import read_token
+
+        values["DISCORD_TOKEN"] = read_token()
     if any(not values.get(k) for k in NAMES if k != "ARGUS_API_KEY"):
         raise ValueError("Missing current credential")
     keys = [values[k].encode() for k in NAMES if values.get(k)]
