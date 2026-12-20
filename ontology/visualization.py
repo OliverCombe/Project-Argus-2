@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.patches import Patch
 
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import PercentFormatter, MaxNLocator
 
 
 CHART_LOCK = Lock()
@@ -286,6 +286,10 @@ def generate_observation_chart(result):
 
                 activity_axis.set_ylabel(
                     "Messages"
+                )
+
+                activity_axis.yaxis.set_major_locator(
+                    MaxNLocator(integer=True)
                 )
 
                 activity_axis.set_ylim(
