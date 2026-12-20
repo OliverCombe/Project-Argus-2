@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from ontology.models import (
     ObjectType,
     PlatformType,
-    OntologyObject
+    OntologyObject,
+    OntologyRelationship
 )
 
 from ontology.query import OntologyQueryEngine
@@ -76,3 +77,122 @@ def get_object(
             status_code=404,
             detail="Ontology object not found."
         )
+
+@router.get("/objects/{object_id}/children")
+def get_children(
+    object_id: str,
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        children = engine.get_children(object_id)
+
+    except LookupError:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    return {
+        "object_id": object_id,
+        "total_children": len(children),
+        "children": children
+    }
+
+
+@router.get("/objects/{object_id}/parent")
+def get_parent(
+    object_id: str,
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        parent = engine.get_parent(object_id)
+
+    except LookupError:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    return {
+        "object_id": object_id,
+        "parent": parent
+    }
+
+
+@router.get("/objects/{object_id}/descendants")
+def get_descendants(
+    object_id: str,
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        descendants = engine.get_descendants(
+            object_id
+        )
+
+    except LookupError:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    return {
+        "object_id": object_id,
+        "total_descendants": len(descendants),
+        "descendants": descendants
+    }
+
+
+@router.get("/objects/{object_id}/relationships")
+def get_relationships(
+    object_id: str,
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        relationships = engine.get_relationships(
+            object_id
+        )
+
+    except LookupError:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    incoming = [
+        relationship
+        for relationship in relationships
+        if relationship.target_id == object_id
+    ]
+
+    outgoing = [
+        relationship
+        for relationship in relationships
+        if relationship.source_id == object_id
+    ]
+
+    return {
+        "object_id": object_id,
+        "total_relationships": len(relationships),
+        "incoming": incoming,
+        "outgoing": outgoing
+    }

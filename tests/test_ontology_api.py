@@ -469,3 +469,429 @@ def test_empty_reporting_scope(
         "total_objects": 0,
         "objects": []
     }
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "children",
+        "parent",
+        "descendants",
+        "relationships"
+    ]
+)
+def test_graph_requires_authentication(
+    api_client,
+    query_engine,
+    endpoint
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{platform.object_id}/{endpoint}"
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "children",
+        "parent",
+        "descendants",
+        "relationships"
+    ]
+)
+def test_graph_hidden_object(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint
+):
+
+    server = find(
+        query_engine, "server", "222222"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "children",
+        "parent",
+        "descendants",
+        "relationships"
+    ]
+)
+def test_graph_missing_object(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint
+):
+
+    response = api_client.get(
+        f"/ontology/objects/nonexistent/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+def test_api_platform_children(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{platform.object_id}/children",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_children"] == 2
+
+    ids = {
+        obj["external_id"]
+        for obj in result["children"]
+    }
+
+    assert ids == {
+        "111111",
+        "discord_activity_collector"
+    }
+
+
+def test_api_server_children(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/children",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_children"] == 2
+
+    assert {
+        obj["external_id"]
+        for obj in result["children"]
+    } == {"100001", "100002"}
+
+
+def test_api_channel_has_no_children(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/children",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == {
+        "object_id": channel.object_id,
+        "total_children": 0,
+        "children": []
+    }
+
+
+def test_api_channel_parent(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/parent",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["parent"]["external_id"] == (
+        "111111"
+    )
+
+
+def test_api_server_parent(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/parent",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["parent"]["external_id"] == (
+        "discord"
+    )
+
+
+def test_api_platform_has_no_parent(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{platform.object_id}/parent",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["parent"] is None
+
+def test_api_platform_descendants(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{platform.object_id}/descendants",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_descendants"] == 4
+
+    ids = {
+        obj["external_id"]
+        for obj in result["descendants"]
+    }
+
+    assert ids == {
+        "111111",
+        "100001",
+        "100002",
+        "discord_activity_collector"
+    }
+
+
+def test_api_server_descendants(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/descendants",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_descendants"] == 2
+
+
+def test_api_channel_has_no_descendants(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/descendants",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_descendants"] == 0
+
+    assert response.json()["descendants"] == []
+
+def test_api_platform_relationships(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    hidden = find(
+        query_engine, "server", "222222"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{platform.object_id}/relationships",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_relationships"] == 2
+    assert result["incoming"] == []
+    assert len(result["outgoing"]) == 2
+
+    assert all(
+        relationship["target_id"] != hidden.object_id
+        for relationship in result["outgoing"]
+    )
+
+
+def test_api_server_relationships(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/relationships",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_relationships"] == 3
+    assert len(result["incoming"]) == 1
+    assert len(result["outgoing"]) == 2
+
+
+def test_api_channel_relationships(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/relationships",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_relationships"] == 1
+    assert result["outgoing"] == []
+
+    relationship = result["incoming"][0]
+
+    assert relationship["source_id"] == server.object_id
+    assert relationship["target_id"] == channel.object_id
+    assert relationship["relationship_type"] == "contains"
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "children",
+        "parent",
+        "descendants",
+        "relationships"
+    ]
+)
+def test_graph_hidden_and_missing_indistinguishable(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint
+):
+
+    hidden = find(
+        query_engine, "channel", "200001"
+    )
+
+    hidden_response = api_client.get(
+        f"/ontology/objects/{hidden.object_id}/{endpoint}",
+        headers=auth_headers
+    )
+
+    missing_response = api_client.get(
+        f"/ontology/objects/nonexistent/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert hidden_response.status_code == 404
+    assert missing_response.status_code == 404
+
+    assert hidden_response.json() == missing_response.json()
+
+
