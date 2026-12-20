@@ -7,6 +7,8 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from config import (
@@ -35,17 +37,17 @@ async def maintenance_loop():
 
         try:
 
-            result = await asyncio.to_thread(
+            await asyncio.to_thread(
                 run_maintenance
             )
 
             logger.info(
-                "ARGUS maintenance: %s", result
+                "ARGUS maintenance completed."
             )
 
         except Exception:
 
-            logger.exception(
+            logger.error(
                 "ARGUS maintenance failed"
             )
 
@@ -102,6 +104,14 @@ app = FastAPI(
 )
 
 app.include_router(ontology_router)
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, _error: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": "Invalid request parameters."},
+    )
+
 
 def authorize_guild(guild_id: str):
 

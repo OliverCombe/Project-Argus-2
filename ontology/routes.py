@@ -341,12 +341,12 @@ def search_objects(
             platform=platform
         )
 
-    except ValueError as error:
+    except ValueError:
 
         raise HTTPException(
             status_code=422,
-            detail=str(error)
-        )
+            detail="Invalid ontology request."
+        ) from None
 
     page, pagination = paginate(
         results,
@@ -472,9 +472,9 @@ def get_observations(
             detail="Ontology object not found."
         )
 
-    except ValueError as error:
+    except ValueError:
 
         raise HTTPException(
             status_code=422,
-            detail=str(error)
-        )
+            detail="Invalid ontology request."
+        ) from None

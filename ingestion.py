@@ -236,8 +236,7 @@ class ActivityBuffer:
                 else:
 
                     print(
-                        "Unexpected batch response:",
-                        response
+                        "Unexpected batch response; retained for retry."
                     )
 
             except httpx.HTTPStatusError as error:
@@ -257,14 +256,14 @@ class ActivityBuffer:
                 else:
 
                     print(
-                        "Activity batch retained for retry:",
-                        error
+                        "Activity batch retained for retry: HTTP",
+                        error.response.status_code
                     )
             except httpx.HTTPError as error:
 
                 print(
                     "Activity batch retained for retry:",
-                    error
+                    type(error).__name__
                 )
 
     def get_queue_statistics(self):

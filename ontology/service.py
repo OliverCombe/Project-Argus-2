@@ -82,7 +82,7 @@ class OntologyService:
 
                     except Exception:
 
-                        logger.exception(
+                        logger.error(
                             "Synchronization failed during shutdown."
                         )
 
@@ -99,8 +99,7 @@ class OntologyService:
                 self.successful_runs += 1
 
                 logger.info(
-                    "Ontology synchronization completed: %s",
-                    result
+                    "Ontology synchronization completed."
                 )
 
                 return result
@@ -111,7 +110,7 @@ class OntologyService:
 
                 self.last_error = type(error).__name__
 
-                logger.exception(
+                logger.error(
                     "Ontology synchronization failed."
                 )
 

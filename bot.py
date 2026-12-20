@@ -309,7 +309,7 @@ async def on_message(message):
 
         print(
             "Failed to persist aggregate activity:",
-            repr(error)
+            type(error).__name__
         )
 
 
@@ -606,7 +606,7 @@ async def send_heartbeats():
 
             print(
                 f"Heartbeat failed for guild "
-                f"{guild.id}: {error}"
+                f"{guild.id}: {type(error).__name__}"
             )
 
 
@@ -1118,7 +1118,7 @@ async def ontology_health(
 
     embed.add_field(
         name="Last Error",
-        value=status["last_error"] or "None",
+        value="Synchronization failed" if status["last_error"] else "None",
         inline=True
     )
 
