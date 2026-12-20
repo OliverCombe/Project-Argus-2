@@ -5,15 +5,22 @@ from analytics import (
     generate_activity_chart
 )
 from config import (
-    ALLOWED_GUILDS,
-    is_authorized_guild
+    CONTROL_GUILD_ID,
+    REPORTING_GUILDS,
+    is_authorized_operator,
+    is_reporting_guild
+)
+from operations import (
+    get_server_activity,
+    get_server_trends,
+    get_server_coverage,
+    get_overview
 )
 import discord
 import os
 import httpx
 from discord.ext import tasks
 from ingestion import ActivityBuffer
-
 from discord import app_commands
 from dotenv import load_dotenv
 from api_client import get, post
@@ -25,12 +32,46 @@ class ArgusClient(discord.Client):
 
     async def setup_hook(self):
 
-        # Register commands in authorized servers
-        for guild_id in sorted(ALLOWED_GUILDS):
+        central_commands = {
+            "servers",
+            "server_activity",
+            "overview",
+            "server_coverage",
+            "queue",
+            "health",
+            "statistics"
+        }
+
+        registered_commands = tree.get_commands()
+
+        guild_ids = set(ALLOWED_GUILDS)
+
+        if CONTROL_GUILD_ID:
+
+            guild_ids.add(CONTROL_GUILD_ID)
+
+        for guild_id in sorted(guild_ids):
 
             guild = discord.Object(id=guild_id)
 
-            tree.copy_global_to(guild=guild)
+            tree.clear_commands(guild=guild)
+
+            for command in registered_commands:
+
+                if command.name in central_commands:
+
+                    if guild_id != CONTROL_GUILD_ID:
+                        continue
+
+                elif guild_id not in ALLOWED_GUILDS:
+
+                    continue
+
+                tree.add_command(
+                    command,
+                    guild=guild,
+                    override=True
+                )
 
             synced = await tree.sync(guild=guild)
 
@@ -49,6 +90,66 @@ client = ArgusClient(
 
 tree = app_commands.CommandTree(client)
 
+async def require_operator(interaction):
+
+    if not is_authorized_operator(
+        interaction.guild_id,
+        interaction.user.id
+    ):
+
+        await interaction.response.send_message(
+            "You are not authorized to access "
+            "ARGUS centralized operations.",
+            ephemeral=True
+        )
+
+        return False
+
+    return True
+
+
+def server_name(guild_id):
+
+    guild = client.get_guild(int(guild_id))
+
+    if guild is None:
+
+        return str(guild_id)
+
+    return guild.name
+
+
+async def server_autocomplete(
+    interaction: discord.Interaction,
+    current: str
+):
+
+    if not is_authorized_operator(
+        interaction.guild_id,
+        interaction.user.id
+    ):
+
+        return []
+
+    choices = []
+
+    for guild_id in sorted(REPORTING_GUILDS):
+
+        name = server_name(guild_id)
+
+        if (
+            current.lower() in name.lower()
+            or current in str(guild_id)
+        ):
+
+            choices.append(
+                app_commands.Choice(
+                    name=name[:100],
+                    value=str(guild_id)
+                )
+            )
+
+    return choices[:25]
 
 @client.event
 async def on_ready():
@@ -79,6 +180,10 @@ async def status(interaction: discord.Interaction):
     description="Check ARGUS backend connectivity"
 )
 async def health(interaction: discord.Interaction):
+
+    if not await require_operator(interaction):
+        return
+
     await interaction.response.defer(ephemeral=True)
 
     try:
@@ -102,6 +207,9 @@ async def health(interaction: discord.Interaction):
 @app_commands.default_permissions(manage_guild=True)
 async def statistics(interaction: discord.Interaction):
 
+    if not await require_operator(interaction):
+        return
+    
     if not interaction.guild or not interaction.permissions.manage_guild:
         await interaction.response.send_message(
             "Insufficient permissions.",
@@ -528,5 +636,362 @@ async def coverage(
         await interaction.followup.send(
             "Unable to retrieve collection coverage."
         )
+
+@tree.command(
+    name="servers",
+    description="List ARGUS reporting servers"
+)
+async def servers(interaction: discord.Interaction):
+
+    if not await require_operator(interaction):
+        return
+
+    embed = discord.Embed(
+        title="ARGUS | Reporting Servers",
+        color=discord.Color.dark_blue()
+    )
+
+    lines = []
+
+    for guild_id in sorted(REPORTING_GUILDS):
+
+        guild = client.get_guild(guild_id)
+
+        available = (
+            guild is not None
+            and not guild.unavailable
+        )
+
+        status = (
+            "Available" if available else "Unavailable"
+        )
+
+        lines.append(
+            f"**{server_name(guild_id)}**\n"
+            f"`{guild_id}` — {status}"
+        )
+
+    embed.description = (
+        "\n\n".join(lines)[:4000]
+        or "No reporting servers configured."
+    )
+
+    embed.set_footer(
+        text=f"{len(REPORTING_GUILDS)} reporting servers"
+    )
+
+    await interaction.response.send_message(
+        embed=embed,
+        ephemeral=True
+    )
+
+@tree.command(
+    name="server_activity",
+    description="Retrieve activity for a reporting server"
+)
+@app_commands.autocomplete(
+    server=server_autocomplete
+)
+async def server_activity(
+    interaction: discord.Interaction,
+    server: str,
+    period: str = "24h"
+):
+
+    if not await require_operator(interaction):
+        return
+
+    if not is_reporting_guild(server):
+
+        await interaction.response.send_message(
+            "Server is not authorized for reporting.",
+            ephemeral=True
+        )
+
+        return
+
+    if period not in ("1h", "24h", "7d", "30d", "all"):
+
+        await interaction.response.send_message(
+            "Valid periods: 1h, 24h, 7d, 30d, all.",
+            ephemeral=True
+        )
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = await get_server_activity(
+            server,
+            period
+        )
+
+        embed = discord.Embed(
+            title=f"ARGUS | {server_name(server)}",
+            description=f"Activity period: {period}",
+            color=discord.Color.dark_blue()
+        )
+
+        total = result["total_messages"]
+
+        embed.add_field(
+            name="Total messages",
+            value=f"{total:,}",
+            inline=False
+        )
+
+        lines = []
+
+        for channel in result["channels"][:20]:
+
+            channel_id = int(channel["channel_id"])
+
+            channel_object = client.get_channel(
+                channel_id
+            )
+
+            name = (
+                channel_object.name
+                if channel_object
+                else str(channel_id)
+            )
+
+            count = channel["messages"]
+
+            percentage = (
+                count / total * 100
+                if total else 0
+            )
+
+            lines.append(
+                f"#{name}: {count:,} "
+                f"({percentage:.1f}%)"
+            )
+
+        embed.description += (
+            "\n\n" + "\n".join(lines)[:3500]
+        )
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "ARGUS could not retrieve server activity.",
+            ephemeral=True
+        )
+
+@tree.command(
+    name="overview",
+    description="Display centralized activity overview"
+)
+async def overview(
+    interaction: discord.Interaction,
+    period: str = "24h"
+):
+
+    if not await require_operator(interaction):
+        return
+
+    if period not in ("1h", "24h", "7d", "30d", "all"):
+
+        await interaction.response.send_message(
+            "Invalid reporting period.",
+            ephemeral=True
+        )
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    result = await get_overview(period)
+
+    embed = discord.Embed(
+        title="ARGUS | Central Operations Overview",
+        description=f"Reporting period: {period}",
+        color=discord.Color.dark_blue()
+    )
+
+    total = result["total_messages"]
+
+    embed.add_field(
+        name="Total observed messages",
+        value=f"{total:,}",
+        inline=True
+    )
+
+    embed.add_field(
+        name="Servers reporting",
+        value=(
+            f"{len(result['servers'])}/"
+            f"{len(REPORTING_GUILDS)}"
+        ),
+        inline=True
+    )
+
+    lines = []
+
+    for server in result["servers"]:
+
+        count = server["messages"]
+
+        percentage = (
+            count / total * 100
+            if total else 0
+        )
+
+        lines.append(
+            f"**{server_name(server['guild_id'])}**: "
+            f"{count:,} ({percentage:.1f}%)"
+        )
+
+    embed.description += (
+        "\n\n" + "\n".join(lines)[:3000]
+    )
+
+    if result["failed_servers"]:
+
+        embed.add_field(
+            name="Warning",
+            value=(
+                "Some servers could not be queried. "
+                "Totals are incomplete."
+            ),
+            inline=False
+        )
+
+    embed.set_footer(
+        text="Observed activity; not adjusted for collection gaps"
+    )
+
+    await interaction.followup.send(
+        embed=embed,
+        ephemeral=True
+    )
+
+@tree.command(
+    name="server_coverage",
+    description="Retrieve server collection coverage"
+)
+@app_commands.autocomplete(
+    server=server_autocomplete
+)
+async def server_coverage(
+    interaction: discord.Interaction,
+    server: str,
+    period: str = "24h"
+):
+
+    if not await require_operator(interaction):
+        return
+
+    if not is_reporting_guild(server):
+
+        await interaction.response.send_message(
+            "Unauthorized reporting server.",
+            ephemeral=True
+        )
+
+        return
+
+    if period not in ("24h", "7d", "30d"):
+
+        await interaction.response.send_message(
+            "Valid periods: 24h, 7d, 30d.",
+            ephemeral=True
+        )
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = await get_server_coverage(
+            server,
+            period
+        )
+
+        embed = discord.Embed(
+            title=f"ARGUS | {server_name(server)} Coverage",
+            color=discord.Color.dark_blue()
+        )
+
+        embed.add_field(
+            name="Collection coverage",
+            value=f"{result['coverage_percentage']:.2f}%"
+        )
+
+        embed.add_field(
+            name="Recorded heartbeats",
+            value=f"{result['total_heartbeats']:,}"
+        )
+
+        embed.add_field(
+            name="Expected heartbeats",
+            value=f"{result['expected_heartbeats']:,}"
+        )
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "Unable to retrieve collection coverage.",
+            ephemeral=True
+        )
+
+@tree.command(
+    name="queue",
+    description="Inspect ARGUS ingestion queue"
+)
+async def queue_status(
+    interaction: discord.Interaction
+):
+
+    if not await require_operator(interaction):
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    result = await asyncio.to_thread(
+        activity_buffer.get_queue_statistics
+    )
+
+    embed = discord.Embed(
+        title="ARGUS | Ingestion Queue",
+        color=discord.Color.dark_blue()
+    )
+
+    for key, value in result.items():
+
+        embed.add_field(
+            name=key.replace("_", " ").title(),
+            value=f"{value:,}",
+            inline=True
+        )
+
+    await interaction.followup.send(
+        embed=embed,
+        ephemeral=True
+    )
+
+
 
 client.run(os.getenv("DISCORD_TOKEN"))

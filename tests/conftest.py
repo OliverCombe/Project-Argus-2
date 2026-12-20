@@ -8,7 +8,9 @@ os.environ["ARGUS_API_KEY"] = "argus-test-key"
 os.environ["DISCORD_TOKEN"] = "test-token"
 os.environ["DISCORD_GUILD_IDS"] = "111111,222222"
 os.environ["ARGUS_API_URL"] = "http://127.0.0.1:8000"
-
+os.environ["ARGUS_CONTROL_GUILD_ID"] = "999999"
+os.environ["ARGUS_OPERATOR_IDS"] = "123456"
+os.environ["ARGUS_REPORTING_GUILD_IDS"] = "111111,222222"
 
 @pytest.fixture
 def test_db(tmp_path):

@@ -93,3 +93,58 @@ if not (
     raise RuntimeError(
         "Invalid batch retention configuration."
     )
+
+def parse_id_set(variable):
+
+    return frozenset(
+        int(value.strip())
+        for value in os.getenv(variable, "").split(",")
+        if value.strip()
+    )
+
+
+CONTROL_GUILD_ID = int(
+    os.getenv("ARGUS_CONTROL_GUILD_ID") or "0"
+)
+
+OPERATOR_IDS = parse_id_set(
+    "ARGUS_OPERATOR_IDS"
+)
+
+REPORTING_GUILDS = parse_id_set(
+    "ARGUS_REPORTING_GUILD_IDS"
+)
+
+
+if not REPORTING_GUILDS.issubset(ALLOWED_GUILDS):
+
+    raise RuntimeError(
+        "Reporting guilds must also be authorized "
+        "monitoring guilds."
+    )
+
+
+def is_authorized_operator(guild_id, user_id):
+
+    try:
+
+        return (
+            CONTROL_GUILD_ID != 0
+            and int(guild_id) == CONTROL_GUILD_ID
+            and int(user_id) in OPERATOR_IDS
+        )
+
+    except (ValueError, TypeError):
+
+        return False
+
+
+def is_reporting_guild(guild_id):
+
+    try:
+
+        return int(guild_id) in REPORTING_GUILDS
+
+    except (ValueError, TypeError):
+
+        return False
