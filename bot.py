@@ -43,7 +43,8 @@ class ArgusClient(discord.Client):
             "server_coverage",
             "queue",
             "health",
-            "statistics"
+            "statistics",
+            "ontology_health"
         }
 
         registered_commands = tree.get_commands()
@@ -996,6 +997,126 @@ async def queue_status(
         ephemeral=True
     )
 
+@tree.command(
+    name="ontology_health",
+    description="Inspect ARGUS ontology synchronization health"
+)
+async def ontology_health(
+    interaction: discord.Interaction
+):
 
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        status = await get("/system/ontology")
+
+    except Exception:
+
+        await interaction.followup.send(
+            "Unable to retrieve ontology service status.",
+            ephemeral=True
+        )
+
+        return
+
+    colors = {
+        "operational": discord.Color.green(),
+        "initializing": discord.Color.orange(),
+        "degraded": discord.Color.red()
+    }
+
+    embed = discord.Embed(
+        title="ARGUS | Ontology Health",
+        color=colors.get(
+            status["status"],
+            discord.Color.greyple()
+        )
+    )
+
+    embed.add_field(
+        name="Service Status",
+        value=status["status"].upper(),
+        inline=True
+    )
+
+    embed.add_field(
+        name="Synchronization Active",
+        value="Yes" if status["running"] else "No",
+        inline=True
+    )
+
+    embed.add_field(
+        name="Interval",
+        value=f'{status["interval_seconds"]} seconds',
+        inline=True
+    )
+
+    embed.add_field(
+        name="Successful Runs",
+        value=str(status["successful_runs"]),
+        inline=True
+    )
+
+    embed.add_field(
+        name="Failed Runs",
+        value=str(status["failed_runs"]),
+        inline=True
+    )
+
+    embed.add_field(
+        name="Last Error",
+        value=status["last_error"] or "None",
+        inline=True
+    )
+
+    embed.add_field(
+        name="Last Attempt",
+        value=status["last_attempt"] or "Not yet attempted",
+        inline=False
+    )
+
+    embed.add_field(
+        name="Last Successful Synchronization",
+        value=status["last_success"] or "None",
+        inline=False
+    )
+
+    result = status.get("last_result")
+
+    if result:
+
+        embed.add_field(
+            name="Servers Synchronized",
+            value=str(result["servers_synchronized"]),
+            inline=True
+        )
+
+        embed.add_field(
+            name="Channels Synchronized",
+            value=str(result["channels_synchronized"]),
+            inline=True
+        )
+
+        embed.add_field(
+            name="Data Sources Synchronized",
+            value=str(result["data_sources_synchronized"]),
+            inline=True
+        )
+
+    embed.set_footer(
+        text="ARGUS Ontology | Operational Diagnostics"
+    )
+
+    await interaction.followup.send(
+        embed=embed,
+        ephemeral=True
+    )
 
 client.run(os.getenv("DISCORD_TOKEN"))

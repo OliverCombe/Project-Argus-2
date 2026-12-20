@@ -9,7 +9,7 @@ from uuid import UUID
 from datetime import datetime, timezone, timedelta
 from typing import Literal
 from config import MAX_BATCH_AGE_DAYS
-from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header, Depends, Request
 from pydantic import BaseModel, Field
 from ontology.service import OntologyService
 from config import (
@@ -667,4 +667,42 @@ def get_collection_coverage(
             2
         ),
         "timeline": timeline
+    }
+
+@app.get(
+    "/system/ontology",
+    dependencies=[Depends(authenticate)]
+)
+def ontology_health(request: Request):
+
+    service = getattr(
+        request.app.state,
+        "ontology_service",
+        None
+    )
+
+    if service is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Ontology service is unavailable."
+        )
+
+    status = service.get_status()
+
+    if status["last_error"] is not None:
+
+        health = "degraded"
+
+    elif status["last_success"] is None:
+
+        health = "initializing"
+
+    else:
+
+        health = "operational"
+
+    return {
+        "status": health,
+        **status
     }
