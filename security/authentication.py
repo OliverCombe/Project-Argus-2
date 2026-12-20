@@ -1,4 +1,6 @@
 import secrets
+from hashlib import sha256
+from types import MappingProxyType
 
 from fastapi import Header, HTTPException
 
@@ -20,7 +22,10 @@ class CredentialAuthenticator:
                 "A CredentialStore is required."
             )
 
-        self._store = store
+        self._digests = MappingProxyType({
+            role: sha256(store.get_key(role).encode("ascii")).digest()
+            for role in CredentialRole
+        })
 
     def authenticate(self, credential):
 
@@ -35,15 +40,11 @@ class CredentialAuthenticator:
             )
 
         matched_role = None
+        candidate = sha256(credential.encode("ascii")).digest()
 
         for role in CredentialRole:
 
-            stored_key = self._store.get_key(role)
-
-            if secrets.compare_digest(
-                credential,
-                stored_key
-            ):
+            if secrets.compare_digest(candidate, self._digests[role]):
 
                 matched_role = role
 

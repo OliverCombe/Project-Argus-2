@@ -61,7 +61,7 @@ def report(root, agents, environment):
             incomplete = True
             continue
         print(label, "environment after import:", ", ".join(sorted(names)) or "none")
-        if "ARGUS_API_KEY" in names or (label == "api" and "DISCORD_TOKEN" in names):
+        if names:
             print("REVIEW unnecessary credential loaded:", label)
             review = True
     for label in ("api", "bot"):

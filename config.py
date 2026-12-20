@@ -2,11 +2,28 @@
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
+
+from security.credentials import CREDENTIAL_VARIABLES, CredentialStore
 
 BASE_DIR = Path(__file__).resolve().parent
 
-load_dotenv(BASE_DIR / ".env")
+_SECRETS = frozenset(CREDENTIAL_VARIABLES.values()) | {"DISCORD_TOKEN", "ARGUS_API_KEY"}
+
+
+def _load_settings():
+    for name, value in dotenv_values(BASE_DIR / ".env", interpolate=False).items():
+        if name not in _SECRETS and value is not None:
+            os.environ.setdefault(name, value)
+
+
+def load_credentials():
+    values = dotenv_values(BASE_DIR / ".env", interpolate=False)
+    values.update({name: os.environ[name] for name in _SECRETS if name in os.environ})
+    return CredentialStore(values)
+
+
+_load_settings()
 
 DB_PATH = BASE_DIR / "argus.db"
 

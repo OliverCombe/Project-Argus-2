@@ -5,7 +5,7 @@ import discord
 import httpx
 from discord import app_commands
 from discord.ext import tasks
-from dotenv import load_dotenv
+
 
 from analytics import analyze_activity, generate_activity_chart
 from api_client import get, post
@@ -39,7 +39,7 @@ from operations import (
 )
 from rendering import RenderingBusyError, RenderingService, RenderingTimeoutError
 
-load_dotenv()
+
 
     
 class ArgusClient(discord.Client):

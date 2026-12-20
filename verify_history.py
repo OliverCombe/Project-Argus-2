@@ -55,6 +55,9 @@ def audit(root):
             (TOKEN, "possible Discord token"),
             (PRIVATE, "private key marker"),
         ):
+            # Only this exact reviewed test blob contains the synthetic header.
+            if regex is PRIVATE and kind == "d8ec83c2702243809374f10dcec65cdaeddf85d0":
+                continue
             if regex.search(data):
                 findings.add((origin, kind, label))
 

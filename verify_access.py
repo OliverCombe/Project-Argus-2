@@ -4,8 +4,8 @@ from urllib.parse import urlsplit
 import httpx
 
 import config
+from security.client_keys import API_BASE, STORE
 from security.models import CredentialRole
-from security.runtime import API_BASE, STORE
 
 
 def main():
