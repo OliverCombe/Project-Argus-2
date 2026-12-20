@@ -24,7 +24,9 @@ from ontology.operations import OntologyOperations
 
 from ontology.presentation import (
     build_overview_embed,
-    build_search_embed
+    build_search_embed,
+    build_object_embed,
+    build_object_choices
 )
 
 import discord
@@ -54,6 +56,7 @@ class ArgusClient(discord.Client):
             "ontology_health",
             "ontology",
             "object_search",
+            "object",
         }
 
         registered_commands = tree.get_commands()
@@ -1258,6 +1261,95 @@ async def object_search(
 
         await interaction.followup.send(
             "Unable to search the ontology.",
+            ephemeral=True
+        )
+
+async def ontology_object_autocomplete(
+    interaction: discord.Interaction,
+    current: str
+):
+
+    if not is_authorized_operator(
+        interaction.guild_id,
+        interaction.user.id
+    ):
+
+        return []
+
+    try:
+
+        objects = (
+            await ontology_operations.autocomplete_objects(
+                current
+            )
+        )
+
+        return build_object_choices(objects)
+
+    except (httpx.HTTPError, ValueError):
+
+        return []
+
+@tree.command(
+    name="object",
+    description="Inspect an authorized ontology object"
+)
+@app_commands.describe(
+    object_id="Select an ontology object"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def inspect_ontology_object(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100]
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = (
+            await ontology_operations.inspect_object(
+                object_id
+            )
+        )
+
+        embed = build_object_embed(result)
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except httpx.HTTPStatusError as error:
+
+        if error.response.status_code == 404:
+
+            message = "Ontology object not found."
+
+        else:
+
+            message = (
+                "Unable to retrieve the ontology object."
+            )
+
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
+
+    except (httpx.HTTPError, ValueError):
+
+        await interaction.followup.send(
+            "Unable to inspect the ontology object.",
             ephemeral=True
         )
 

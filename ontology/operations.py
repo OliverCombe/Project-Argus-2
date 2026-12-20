@@ -11,6 +11,7 @@ OBJECT_TYPES = (
 )
 
 SEARCH_PAGE_SIZE = 10
+AUTOCOMPLETE_LIMIT = 25
 
 
 class OntologyOperations:
@@ -86,3 +87,48 @@ class OntologyOperations:
             limit=SEARCH_PAGE_SIZE,
             offset=offset
         )
+    async def inspect_object(self, object_id):
+
+        obj = await self.client.get_object(
+            object_id
+        )
+
+        observation_types = (
+            await self.client.get_observation_types(
+                object_id
+            )
+        )
+
+        return {
+            "object": obj,
+            "observation_types": (
+                observation_types["observation_types"]
+            ),
+            "supported_periods": (
+                observation_types["supported_periods"]
+            ),
+            "interval": observation_types["interval"]
+        }
+
+    async def autocomplete_objects(self, query):
+
+        query = query.strip()
+
+        if len(query) > 200:
+
+            return []
+
+        if query:
+
+            result = await self.client.search(
+                query=query,
+                limit=AUTOCOMPLETE_LIMIT
+            )
+
+        else:
+
+            result = await self.client.list_objects(
+                limit=AUTOCOMPLETE_LIMIT
+            )
+
+        return result["objects"][:AUTOCOMPLETE_LIMIT]
