@@ -78,14 +78,12 @@ class ObservationResolver:
 
     def resolve_object(self, object_id):
 
-        obj = self.repository.get_object(
-            object_id
-        )
+        obj = self.repository.get_object(object_id)
 
         if obj is None:
 
             raise LookupError(
-                "Ontology object does not exist."
+                "Ontology object not found."
             )
 
         if obj.platform != PlatformType.DISCORD:
@@ -110,14 +108,20 @@ class ObservationResolver:
                 or server.platform != obj.platform
             ):
 
-                raise ValueError(
-                    "Channel has no valid parent server."
+                raise PermissionError(
+                    "Invalid channel ownership."
+                )
+
+            if obj.properties.get("guild_id") != server.external_id:
+
+                raise PermissionError(
+                    "Invalid channel ownership."
                 )
 
         else:
 
             raise ValueError(
-                "Object does not support activity observations."
+                "Unsupported observation object."
             )
 
         if (
@@ -126,7 +130,22 @@ class ObservationResolver:
         ):
 
             raise PermissionError(
-                "Server is not authorized for reporting."
+                "Observation access denied."
+            )
+
+        platform = self.repository.get_parent(
+            server.object_id
+        )
+
+        if (
+            platform is None
+            or platform.object_type != ObjectType.PLATFORM
+            or platform.platform != PlatformType.DISCORD
+            or platform.external_id != "discord"
+        ):
+
+            raise PermissionError(
+                "Invalid server hierarchy."
             )
 
         return obj, server

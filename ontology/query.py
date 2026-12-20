@@ -55,6 +55,15 @@ class OntologyQueryEngine:
             db_path=self.db_path
         )
 
+    def is_canonical_platform(self, obj):
+
+        return (
+            obj is not None
+            and obj.object_type == ObjectType.PLATFORM
+            and obj.platform == PlatformType.DISCORD
+            and obj.external_id == "discord"
+        )
+
     def is_visible(self, obj):
 
         if obj is None:
@@ -67,11 +76,19 @@ class OntologyQueryEngine:
 
         if obj.object_type == ObjectType.SERVER:
 
-            return (
-                obj.external_id in self.allowed_guilds
-                and
-                obj.external_id in self.reporting_guilds
+            if obj.external_id not in self.allowed_guilds:
+
+                return False
+
+            if obj.external_id not in self.reporting_guilds:
+
+                return False
+
+            parent = self.repository.get_parent(
+                obj.object_id
             )
+
+            return self.is_canonical_platform(parent)
 
         if obj.object_type == ObjectType.CHANNEL:
 
@@ -91,11 +108,15 @@ class OntologyQueryEngine:
 
                 return False
 
+            if obj.properties.get("guild_id") != parent.external_id:
+
+                return False
+
             return self.is_visible(parent)
 
         if obj.object_type == ObjectType.PLATFORM:
 
-            if obj.external_id != "discord":
+            if not self.is_canonical_platform(obj):
 
                 return False
 
@@ -115,15 +136,11 @@ class OntologyQueryEngine:
                 obj.object_id
             )
 
-            if parent is None:
+            if not self.is_canonical_platform(parent):
 
                 return False
 
-            if parent.object_type != ObjectType.PLATFORM:
-
-                return False
-
-            if parent.platform != obj.platform:
+            if obj.external_id != "discord_activity_collector":
 
                 return False
 
