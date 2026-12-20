@@ -1,6 +1,7 @@
 import asyncio
 
 from ontology.client import OntologyClient
+from ontology.analysis import summarize_observations
 
 
 OBJECT_TYPES = (
@@ -9,6 +10,18 @@ OBJECT_TYPES = (
     "channel",
     "data_source"
 )
+
+SUPPORTED_OBSERVATION_TYPES = frozenset({
+    "message_count",
+    "collection_coverage"
+})
+
+
+SUPPORTED_OBSERVATION_PERIODS = frozenset({
+    "24h",
+    "7d",
+    "30d"
+})
 
 SEARCH_PAGE_SIZE = 10
 AUTOCOMPLETE_LIMIT = 25
@@ -204,4 +217,77 @@ class OntologyOperations:
         return {
             "object": obj,
             **result
+        }
+    async def get_observation_types(self, object_id):
+
+        obj = await self.client.get_object(
+            object_id
+        )
+
+        result = (
+            await self.client.get_observation_types(
+                object_id
+            )
+        )
+
+        return {
+            "object": obj,
+            **result
+        }
+
+    async def get_observations(
+        self,
+        object_id,
+        observation_type="message_count",
+        period="7d"
+    ):
+
+        if observation_type not in SUPPORTED_OBSERVATION_TYPES:
+
+            raise ValueError(
+                "Unsupported observation type."
+            )
+
+        if period not in SUPPORTED_OBSERVATION_PERIODS:
+
+            raise ValueError(
+                "Unsupported observation period."
+            )
+
+        capabilities = (
+            await self.get_observation_types(
+                object_id
+            )
+        )
+
+        if observation_type not in capabilities[
+            "observation_types"
+        ]:
+
+            raise ValueError(
+                "Object does not support this observation."
+            )
+
+        if period not in capabilities[
+            "supported_periods"
+        ]:
+
+            raise ValueError(
+                "Object does not support this period."
+            )
+
+        series = await self.client.get_observations(
+            object_id,
+            observation_type=observation_type,
+            period=period
+        )
+
+        summary = summarize_observations(
+            series
+        )
+
+        return {
+            "object": capabilities["object"],
+            "series": series,
+            "summary": summary
         }

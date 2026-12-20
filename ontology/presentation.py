@@ -29,6 +29,203 @@ OBSERVATION_LABELS = {
     "collection_coverage": "Collection Coverage"
 }
 
+def build_observation_types_embed(result):
+
+    obj = result["object"]
+
+    name = discord.utils.escape_markdown(
+        obj["name"]
+    )[:150]
+
+    embed = discord.Embed(
+        title="ARGUS | Observation Capabilities",
+        description=(
+            f"Object: **{name}**\n"
+            f"Type: "
+            f"{format_object_type(obj['object_type'])}"
+        ),
+        color=EMBED_COLOR
+    )
+
+    observations = [
+        OBSERVATION_LABELS[item]
+        for item in result["observation_types"]
+        if item in OBSERVATION_LABELS
+    ]
+
+    embed.add_field(
+        name="Available Observations",
+        value=(
+            "\n".join(observations)
+            if observations
+            else "No supported observations."
+        ),
+        inline=False
+    )
+
+    if observations:
+
+        embed.add_field(
+            name="Supported Periods",
+            value=", ".join(
+                result["supported_periods"]
+            ),
+            inline=True
+        )
+
+        embed.add_field(
+            name="Resolution",
+            value=result["interval"] or "Unknown",
+            inline=True
+        )
+
+    embed.set_footer(
+        text="ARGUS • Observation Registry"
+    )
+
+    return embed
+
+def format_measurement(value, unit):
+
+    if value is None:
+
+        return "Unavailable"
+
+    if unit == "ratio":
+
+        return f"{value * 100:.2f}%"
+
+    return f"{value:,.2f}"
+
+def build_observations_embed(result):
+
+    obj = result["object"]
+
+    series = result["series"]
+
+    summary = result["summary"]
+
+    name = discord.utils.escape_markdown(
+        obj["name"]
+    )[:150]
+
+    observation_label = OBSERVATION_LABELS.get(
+        series["observation_type"],
+        "Observation"
+    )
+
+    unit = series["unit"]
+
+    embed = discord.Embed(
+        title=f"ARGUS | {observation_label}",
+        description=(
+            f"Object: **{name}**\n"
+            f"Period: {series['period']}\n"
+            f"Resolution: {series['interval']}"
+        ),
+        color=EMBED_COLOR
+    )
+
+    embed.add_field(
+        name="Observation Availability",
+        value=(
+            f"Expected: {summary['total_count']:,}\n"
+            f"Recorded: {summary['recorded_count']:,}\n"
+            f"Missing: {summary['missing_count']:,}\n"
+            f"Reliable and recorded: "
+            f"{summary['reliable_count']:,}"
+        ),
+        inline=False
+    )
+
+    quality = summary["quality_counts"]
+
+    embed.add_field(
+        name="Collection Quality",
+        value=(
+            f"Reliable: {quality['reliable']:,}\n"
+            f"Partial: {quality['partial']:,}\n"
+            f"Insufficient: {quality['insufficient']:,}\n"
+            f"Unknown: {quality['unknown']:,}"
+        ),
+        inline=False
+    )
+
+    embed.add_field(
+        name="Usable Observation Percentage",
+        value=(
+            f"{summary['reliable_percentage']:.2f}%"
+        ),
+        inline=False
+    )
+
+    if not summary["reliable_count"]:
+
+        embed.add_field(
+            name="Statistical Summary",
+            value="No reliable measurements available.",
+            inline=False
+        )
+
+    else:
+
+        if summary["total"] is not None:
+
+            embed.add_field(
+                name="Reliable Message Total",
+                value=format_measurement(
+                    summary["total"],
+                    unit
+                ),
+                inline=True
+            )
+
+        metrics = {
+            "Mean": "mean",
+            "Median": "median",
+            "Standard Deviation": "standard_deviation",
+            "Minimum": "minimum",
+            "Maximum": "maximum"
+        }
+
+        for label, key in metrics.items():
+
+            embed.add_field(
+                name=label,
+                value=format_measurement(
+                    summary[key],
+                    unit
+                ),
+                inline=True
+            )
+
+        if summary["peak_timestamp"]:
+
+            timestamp = datetime.fromisoformat(
+                summary["peak_timestamp"].replace(
+                    "Z",
+                    "+00:00"
+                )
+            )
+
+            embed.add_field(
+                name="Peak Observation",
+                value=discord.utils.format_dt(
+                    timestamp,
+                    style="F"
+                ),
+                inline=False
+            )
+
+    embed.set_footer(
+        text=(
+            "Statistics use reliable, nonmissing "
+            "observations from completed hours only."
+        )
+    )
+
+    return embed
+
 def add_graph_object(embed, obj):
 
     name = discord.utils.escape_markdown(

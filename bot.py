@@ -29,6 +29,8 @@ from ontology.presentation import (
     build_object_choices,
     build_graph_embed,
     build_parent_embed,
+    build_observation_types_embed,
+    build_observations_embed
 )
 
 import discord
@@ -62,6 +64,8 @@ class ArgusClient(discord.Client):
             "object_children",
             "object_parent",
             "object_descendants",
+            "object_observation_types",
+            "object_observations",
         }
 
         registered_commands = tree.get_commands()
@@ -1487,6 +1491,147 @@ async def object_descendants(
             result,
             "descendants"
         )
+    )
+
+async def execute_observation_command(
+    interaction,
+    operation,
+    embed_builder
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = await operation()
+
+        embed = embed_builder(result)
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except httpx.HTTPStatusError as error:
+
+        if error.response.status_code == 404:
+
+            message = "Ontology object not found."
+
+        elif error.response.status_code == 422:
+
+            message = (
+                "Unsupported observation request."
+            )
+
+        else:
+
+            message = (
+                "Unable to retrieve observations."
+            )
+
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
+
+    except ValueError:
+
+        await interaction.followup.send(
+            "Invalid or unsupported observation request.",
+            ephemeral=True
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "The observation service is unavailable.",
+            ephemeral=True
+        )
+
+@tree.command(
+    name="object_observation_types",
+    description="Discover available ontology measurements"
+)
+@app_commands.describe(
+    object_id="Select an ontology object"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def object_observation_types(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100]
+):
+
+    await execute_observation_command(
+        interaction,
+        lambda: ontology_operations.get_observation_types(
+            object_id
+        ),
+        build_observation_types_embed
+    )
+
+@tree.command(
+    name="object_observations",
+    description="Analyze historical ontology observations"
+)
+@app_commands.describe(
+    object_id="Select an ontology object",
+    observation_type="Measurement to analyze",
+    period="Historical observation period"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+@app_commands.choices(
+    observation_type=[
+        app_commands.Choice(
+            name="Message Count",
+            value="message_count"
+        ),
+        app_commands.Choice(
+            name="Collection Coverage",
+            value="collection_coverage"
+        )
+    ],
+    period=[
+        app_commands.Choice(
+            name="24 Hours",
+            value="24h"
+        ),
+        app_commands.Choice(
+            name="7 Days",
+            value="7d"
+        ),
+        app_commands.Choice(
+            name="30 Days",
+            value="30d"
+        )
+    ]
+)
+async def object_observations(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100],
+    observation_type: str = "message_count",
+    period: str = "7d"
+):
+
+    await execute_observation_command(
+        interaction,
+        lambda: ontology_operations.get_observations(
+            object_id,
+            observation_type=observation_type,
+            period=period
+        ),
+        build_observations_embed
     )
 
 client.run(os.getenv("DISCORD_TOKEN"))
