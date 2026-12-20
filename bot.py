@@ -124,8 +124,7 @@ class ArgusClient(discord.Client):
             )
 
 
-activity_buffer = ActivityBuffer()
-print("Queue database:", activity_buffer.db_path)
+activity_buffer = None
 
 rendering_service = RenderingService()
 ontology_operations = OntologyOperations()
@@ -1927,4 +1926,22 @@ async def object_graph(
 
             chart.close()
 
-client.run(os.getenv("DISCORD_TOKEN"))
+def main():
+
+    global activity_buffer
+
+    activity_buffer = ActivityBuffer()
+
+    print(
+        "Queue database:",
+        activity_buffer.db_path
+    )
+
+    client.run(
+        os.getenv("DISCORD_TOKEN")
+    )
+
+
+if __name__ == "__main__":
+
+    main()
