@@ -364,3 +364,72 @@ async def test_backend_error_propagation(
     ):
 
         await client.list_objects()
+
+async def test_get_observation_types(
+    client,
+    mock_get
+):
+
+    await client.get_observation_types(
+        "server-123"
+    )
+
+    mock_get.assert_awaited_once_with(
+        "/ontology/objects/"
+        "server-123/observation-types"
+    )
+
+
+async def test_get_observations_default(
+    client,
+    mock_get
+):
+
+    await client.get_observations(
+        "server-123"
+    )
+
+    path, params = get_request(mock_get)
+
+    assert path == (
+        "/ontology/objects/"
+        "server-123/observations"
+    )
+
+    assert params == {
+        "observation_type": ["message_count"],
+        "period": ["7d"]
+    }
+
+
+async def test_get_coverage_observations(
+    client,
+    mock_get
+):
+
+    await client.get_observations(
+        "server-123",
+        observation_type="collection_coverage",
+        period="30d"
+    )
+
+    _, params = get_request(mock_get)
+
+    assert params == {
+        "observation_type": [
+            "collection_coverage"
+        ],
+        "period": ["30d"]
+    }
+
+
+async def test_get_health(
+    client,
+    mock_get
+):
+
+    await client.get_health()
+
+    mock_get.assert_awaited_once_with(
+        "/system/ontology"
+    )
