@@ -58,6 +58,9 @@ async def maintenance_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from security.storage import private_creation
+
+    private_creation()
 
     ontology_service = OntologyService(
         db_path=DB_PATH

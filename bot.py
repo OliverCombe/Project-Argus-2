@@ -1910,6 +1910,10 @@ async def object_graph(
 
 def main():
 
+    from security.storage import private_creation
+
+    private_creation()
+
     global activity_buffer
 
     activity_buffer = ActivityBuffer()
