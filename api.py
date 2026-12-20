@@ -28,6 +28,7 @@ from ontology.query import OntologyQueryEngine
 from ontology.resolver import ObservationResolver
 from ontology.routes import router as ontology_router
 from ontology.service import OntologyService
+from security.body_limits import TelemetryBodyLimit
 from security.models import Permission
 from security.runtime import guard
 
@@ -109,6 +110,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+app.add_middleware(TelemetryBodyLimit)
 app.include_router(ontology_router)
 
 @app.exception_handler(RequestValidationError)
