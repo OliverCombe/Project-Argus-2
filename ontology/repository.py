@@ -6,7 +6,15 @@ from datetime import datetime, timezone
 
 from config import DB_PATH
 
-from ontology.models import OntologyObject
+from ontology.models import (
+    OntologyObject,
+    OntologyRelationship,
+    RelationshipType
+)
+
+from ontology.validation import (
+    validate_relationship
+)
 
 
 class OntologyRepository:
@@ -170,3 +178,323 @@ class OntologyRepository:
             ),
             created_at=row["created_at"]
         )
+
+    def find_object(
+        self,
+        platform,
+        object_type,
+        external_id
+    ):
+
+        with self.connect() as db:
+
+            row = db.execute("""
+                SELECT *
+                FROM ontology_objects
+
+                WHERE platform = ?
+                AND object_type = ?
+                AND external_id = ?
+            """, (
+                platform,
+                object_type,
+                str(external_id)
+            )).fetchone()
+
+        if row is None:
+
+            return None
+
+        return self.deserialize_object(row)
+
+    def create_relationship(
+        self,
+        source_id,
+        target_id,
+        relationship_type
+    ):
+
+        relationship_type = RelationshipType(
+            relationship_type
+        )
+
+        with self.connect() as db:
+
+            db.execute("BEGIN IMMEDIATE")
+
+            source_row = db.execute("""
+                SELECT *
+                FROM ontology_objects
+                WHERE object_id = ?
+            """, (source_id,)).fetchone()
+
+            target_row = db.execute("""
+                SELECT *
+                FROM ontology_objects
+                WHERE object_id = ?
+            """, (target_id,)).fetchone()
+
+            if source_row is None:
+
+                raise ValueError(
+                    "Source object does not exist."
+                )
+
+            if target_row is None:
+
+                raise ValueError(
+                    "Target object does not exist."
+                )
+
+            source = self.deserialize_object(
+                source_row
+            )
+
+            target = self.deserialize_object(
+                target_row
+            )
+
+            validate_relationship(
+                source,
+                target,
+                relationship_type
+            )
+
+            existing = db.execute("""
+                SELECT *
+                FROM ontology_relationships
+
+                WHERE source_id = ?
+                AND target_id = ?
+                AND relationship_type = ?
+            """, (
+                source_id,
+                target_id,
+                relationship_type.value
+            )).fetchone()
+
+            if existing is not None:
+
+                return self.deserialize_relationship(
+                    existing
+                )
+
+            if relationship_type == RelationshipType.CONTAINS:
+
+                parent = db.execute("""
+                    SELECT source_id
+                    FROM ontology_relationships
+
+                    WHERE target_id = ?
+                    AND relationship_type = 'contains'
+                """, (target_id,)).fetchone()
+
+                if parent is not None:
+
+                    raise ValueError(
+                        "Object already has a containment parent."
+                    )
+
+            relationship = OntologyRelationship(
+                source_id=source_id,
+                target_id=target_id,
+                relationship_type=relationship_type
+            )
+
+            db.execute("""
+                INSERT INTO ontology_relationships (
+                    relationship_id,
+                    source_id,
+                    target_id,
+                    relationship_type,
+                    created_at
+                )
+
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                relationship.relationship_id,
+                relationship.source_id,
+                relationship.target_id,
+                relationship.relationship_type.value,
+                relationship.created_at.isoformat()
+            ))
+
+            return relationship
+
+    @staticmethod
+    def deserialize_relationship(row):
+
+        return OntologyRelationship(
+            relationship_id=row["relationship_id"],
+            source_id=row["source_id"],
+            target_id=row["target_id"],
+            relationship_type=row["relationship_type"],
+            created_at=row["created_at"]
+        )
+    
+    def get_outgoing_relationships(
+        self,
+        object_id
+    ):
+
+        with self.connect() as db:
+
+            rows = db.execute("""
+                SELECT *
+                FROM ontology_relationships
+                WHERE source_id = ?
+                ORDER BY created_at
+            """, (object_id,)).fetchall()
+
+        return [
+            self.deserialize_relationship(row)
+            for row in rows
+        ]
+
+    def get_incoming_relationships(
+        self,
+        object_id
+    ):
+
+        with self.connect() as db:
+
+            rows = db.execute("""
+                SELECT *
+                FROM ontology_relationships
+                WHERE target_id = ?
+                ORDER BY created_at
+            """, (object_id,)).fetchall()
+
+        return [
+            self.deserialize_relationship(row)
+            for row in rows
+        ]
+
+    def get_children(self, object_id):
+
+        with self.connect() as db:
+
+            rows = db.execute("""
+                SELECT objects.*
+
+                FROM ontology_objects AS objects
+
+                JOIN ontology_relationships AS relationships
+
+                    ON objects.object_id =
+                        relationships.target_id
+
+                WHERE relationships.source_id = ?
+
+                AND relationships.relationship_type =
+                    'contains'
+
+                ORDER BY objects.name, objects.object_id
+            """, (object_id,)).fetchall()
+
+        return [
+            self.deserialize_object(row)
+            for row in rows
+        ]
+
+    def get_parent(self, object_id):
+
+        with self.connect() as db:
+
+            row = db.execute("""
+                SELECT objects.*
+
+                FROM ontology_objects AS objects
+
+                JOIN ontology_relationships AS relationships
+
+                    ON objects.object_id =
+                        relationships.source_id
+
+                WHERE relationships.target_id = ?
+
+                AND relationships.relationship_type =
+                    'contains'
+            """, (object_id,)).fetchone()
+
+        if row is None:
+
+            return None
+
+        return self.deserialize_object(row)
+
+    def get_descendants(self, object_id):
+
+        with self.connect() as db:
+
+            rows = db.execute("""
+                WITH RECURSIVE descendants(object_id) AS (
+
+                    SELECT target_id
+                    FROM ontology_relationships
+
+                    WHERE source_id = ?
+
+                    AND relationship_type = 'contains'
+
+                    UNION
+
+                    SELECT relationships.target_id
+
+                    FROM ontology_relationships
+                        AS relationships
+
+                    JOIN descendants
+
+                        ON relationships.source_id =
+                            descendants.object_id
+
+                    WHERE relationships.relationship_type =
+                        'contains'
+                )
+
+                SELECT objects.*
+
+                FROM ontology_objects AS objects
+
+                JOIN descendants
+
+                    ON objects.object_id =
+                        descendants.object_id
+
+                ORDER BY objects.object_type,
+                         objects.name,
+                         objects.object_id
+            """, (object_id,)).fetchall()
+
+        return [
+            self.deserialize_object(row)
+            for row in rows
+        ]
+
+    def delete_relationship(
+        self,
+        relationship_id
+    ):
+
+        with self.connect() as db:
+
+            result = db.execute("""
+                DELETE FROM ontology_relationships
+
+                WHERE relationship_id = ?
+            """, (relationship_id,))
+
+            return result.rowcount > 0
+
+    def delete_object(self, object_id):
+
+        with self.connect() as db:
+
+            result = db.execute("""
+                DELETE FROM ontology_objects
+
+                WHERE object_id = ?
+            """, (object_id,))
+
+            return result.rowcount > 0

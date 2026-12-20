@@ -86,3 +86,14 @@ def initialize_ontology(db_path=None):
                     target_id
                 )
             """)
+
+            db.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                    idx_ontology_single_parent
+
+                ON ontology_relationships (
+                    target_id
+                )
+
+                WHERE relationship_type = 'contains'
+            """)
