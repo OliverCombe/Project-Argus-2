@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from config import (
     DB_PATH,
@@ -126,14 +126,14 @@ def authorize_guild(guild_id: str):
         )
 
 
-class Event(BaseModel):
+class Event(BaseModel, extra="forbid"):
     source: Literal["roblox", "simulation"]
     event_type: Literal[
         "server_population",
         "session_duration",
         "resource_transaction"
     ]
-    value: float = Field(ge=0, le=1e12, allow_inf_nan=False)
+    value: float = Field(strict=True, ge=0, le=1e12, allow_inf_nan=False)
 
 
 @app.get("/")
@@ -353,14 +353,24 @@ def get_discord_trends(
     }
 
 
-class ActivityBatchItem(BaseModel):
+class ActivityBatchItem(BaseModel, extra="forbid"):
     guild_id: str
     channel_id: str
     hour: datetime
-    message_count: int = Field(ge=1, le=1000000)
+    message_count: int = Field(strict=True, ge=1, le=1000000)
+
+    @field_validator("channel_id")
+    @classmethod
+    def validate_channel(cls, value):
+        if not (
+            1 <= len(value) <= 20 and value.isascii() and value.isdecimal()
+            and not value.startswith("0") and int(value) < 2**64
+        ):
+            raise ValueError("Invalid channel identifier.")
+        return value
 
 
-class ActivityBatch(BaseModel):
+class ActivityBatch(BaseModel, extra="forbid"):
 
     batch_id: UUID
 
@@ -552,7 +562,7 @@ def database_health():
         )
     }
 
-class Heartbeat(BaseModel):
+class Heartbeat(BaseModel, extra="forbid"):
     guild_id: str
 
 
