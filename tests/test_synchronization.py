@@ -298,7 +298,10 @@ def test_synchronization_summary(synchronizer):
         "platform": "Discord",
         "servers_synchronized": 3,
         "channels_synchronized": 3,
-        "data_sources_synchronized": 1
+        "data_sources_synchronized": 1,
+        "servers_removed": 0,
+        "channels_removed": 0,
+        "relationships_removed": 0
     }
 
 

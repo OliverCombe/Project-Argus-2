@@ -17,6 +17,7 @@ from ontology.models import (
 
 from ontology.repository import OntologyRepository
 
+from ontology.lifecycle import delete_guild_ontology
 
 class OntologySynchronizer:
 
@@ -247,6 +248,8 @@ class OntologySynchronizer:
 
     def synchronize(self):
 
+        reconciliation = self.reconcile_authorization()
+
         discovered_channels = self.discover_channels()
 
         platform = self.register_platform()
@@ -282,5 +285,46 @@ class OntologySynchronizer:
             "platform": platform.name,
             "servers_synchronized": len(servers),
             "channels_synchronized": len(channels),
-            "data_sources_synchronized": 1
+            "data_sources_synchronized": 1,
+            **reconciliation
         }
+
+    def reconcile_authorization(self):
+
+        servers = self.repository.list_objects(
+            object_type=ObjectType.SERVER,
+            platform=PlatformType.DISCORD
+        )
+
+        results = {
+            "servers_removed": 0,
+            "channels_removed": 0,
+            "relationships_removed": 0
+        }
+
+        for server in servers:
+
+            guild_id = str(server.external_id)
+
+            if guild_id in self.allowed_guilds:
+
+                continue
+
+            deleted = delete_guild_ontology(
+                guild_id,
+                db_path=self.db_path
+            )
+
+            results["servers_removed"] += (
+                deleted["ontology_servers_deleted"]
+            )
+
+            results["channels_removed"] += (
+                deleted["ontology_channels_deleted"]
+            )
+
+            results["relationships_removed"] += (
+                deleted["ontology_relationships_deleted"]
+            )
+
+        return results

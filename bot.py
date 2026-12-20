@@ -1093,6 +1093,24 @@ async def ontology_health(
     if result:
 
         embed.add_field(
+            name="Servers Removed",
+            value=str(result.get("servers_removed", 0)),
+            inline=True
+        )
+
+        embed.add_field(
+            name="Channels Removed",
+            value=str(result.get("channels_removed", 0)),
+            inline=True
+        )
+
+        embed.add_field(
+            name="Relationships Removed",
+            value=str(result.get("relationships_removed", 0)),
+            inline=True
+        )
+        
+        embed.add_field(
             name="Servers Synchronized",
             value=str(result["servers_synchronized"]),
             inline=True
