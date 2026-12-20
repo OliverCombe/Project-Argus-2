@@ -72,9 +72,29 @@ class OntologyService:
 
             try:
 
-                result = await asyncio.to_thread(
-                    self.synchronizer.synchronize
+                worker = asyncio.create_task(
+                    asyncio.to_thread(
+                        self.synchronizer.synchronize
+                    )
                 )
+
+                try:
+
+                    result = await asyncio.shield(worker)
+
+                except asyncio.CancelledError:
+
+                    try:
+
+                        await worker
+
+                    except Exception:
+
+                        logger.exception(
+                            "Synchronization failed during shutdown."
+                        )
+
+                    raise
 
                 self.last_result = result
 

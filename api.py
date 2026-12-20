@@ -11,6 +11,7 @@ from typing import Literal
 from config import MAX_BATCH_AGE_DAYS
 from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
+from ontology.service import OntologyService
 from config import (
     DB_PATH,
     API_KEY,
@@ -55,22 +56,34 @@ async def maintenance_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    task = asyncio.create_task(
+    ontology_service = OntologyService(
+        db_path=DB_PATH
+    )
+
+    app.state.ontology_service = ontology_service
+
+    maintenance_task = asyncio.create_task(
         maintenance_loop()
     )
 
+    ontology_task = asyncio.create_task(
+        ontology_service.run()
+    )
+
     try:
+
         yield
 
     finally:
 
-        task.cancel()
+        maintenance_task.cancel()
+        ontology_task.cancel()
 
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
+        await asyncio.gather(
+            maintenance_task,
+            ontology_task,
+            return_exceptions=True
+        )
 
 app = FastAPI(
     title="ARGUS Intelligence API",
@@ -78,7 +91,6 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan
 )
-
 
 def authenticate(
     x_api_key: str = Header(default="")

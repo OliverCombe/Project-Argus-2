@@ -269,3 +269,64 @@ async def test_concurrent_synchronization(
 
     assert maximum_active == 1
     assert service.successful_runs == 3
+
+@pytest.mark.asyncio
+async def test_graceful_synchronization_cancellation(
+    service,
+    monkeypatch,
+    successful_result
+):
+
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def synchronize():
+
+        started.set()
+
+        try:
+
+            release.wait(timeout=5)
+
+            return successful_result
+
+        finally:
+
+            finished.set()
+
+    monkeypatch.setattr(
+        service.synchronizer,
+        "synchronize",
+        synchronize
+    )
+
+    task = asyncio.create_task(
+        service.synchronize()
+    )
+
+    try:
+
+        assert await asyncio.to_thread(
+            started.wait,
+            2
+        )
+
+        task.cancel()
+
+        await asyncio.sleep(0.05)
+
+        assert not task.done()
+
+    finally:
+
+        release.set()
+
+        with pytest.raises(asyncio.CancelledError):
+
+            await task
+
+    assert finished.is_set()
+    assert service.running is False
