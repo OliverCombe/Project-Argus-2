@@ -1,15 +1,18 @@
 import asyncio
+import hashlib
+import json
 import logging
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
 from config import (
     DB_PATH,
@@ -353,11 +356,34 @@ def get_discord_trends(
     }
 
 
+def parse_activity_time(value):
+    # Reject epoch coercion and precision loss before checking bucket alignment.
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+        r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-5][0-9])", value
+    ):
+        raise ValueError("Expected an ISO timestamp with a UTC offset.")
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("Timestamp outside UTC range.") from exc
+
+
+ActivityTime = Annotated[datetime, BeforeValidator(parse_activity_time)]
+
+
 class ActivityBatchItem(BaseModel, extra="forbid"):
     guild_id: str
     channel_id: str
-    hour: datetime
+    hour: ActivityTime
     message_count: int = Field(strict=True, ge=1, le=1000000)
+
+    @field_validator("hour")
+    @classmethod
+    def validate_hour(cls, value):
+        if value.minute or value.second or value.microsecond:
+            raise ValueError("Expected the start of a UTC hour.")
+        return value
 
     @field_validator("channel_id")
     @classmethod
@@ -374,12 +400,21 @@ class ActivityBatch(BaseModel, extra="forbid"):
 
     batch_id: UUID
 
-    created_at: datetime
+    created_at: ActivityTime
 
     events: list[ActivityBatchItem] = Field(
         min_length=1,
         max_length=5000
     )
+
+    @field_validator("events")
+    @classmethod
+    def unique_buckets(cls, events):
+        buckets = {(e.guild_id, e.channel_id, e.hour) for e in events}
+        if len(buckets) != len(events):
+            raise ValueError("Duplicate activity bucket.")
+        return events
+
 
 @app.post(
     "/discord/activity/batch",
@@ -389,16 +424,7 @@ def record_activity_batch(batch: ActivityBatch):
 
     now = datetime.now(timezone.utc)
 
-    if batch.created_at.utcoffset() is None:
-
-        raise HTTPException(
-            status_code=422,
-            detail="Batch timestamp must include timezone."
-        )
-
-    created_at = batch.created_at.astimezone(
-        timezone.utc
-    )
+    created_at = batch.created_at
 
     cutoff = now - timedelta(
         days=MAX_BATCH_AGE_DAYS
@@ -436,20 +462,7 @@ def record_activity_batch(batch: ActivityBatch):
 
         authorize_guild(event.guild_id)
 
-        if event.hour.utcoffset() is None:
-
-            raise HTTPException(
-                status_code=422,
-                detail="Event timestamp must include timezone."
-            )
-
-        hour = event.hour.astimezone(
-            timezone.utc
-        ).replace(
-            minute=0,
-            second=0,
-            microsecond=0
-        )
+        hour = event.hour
 
         if hour < oldest_hour:
 
@@ -465,6 +478,12 @@ def record_activity_batch(batch: ActivityBatch):
                 detail="Event timestamp is in the future."
             )
 
+        if hour > created_at:
+            raise HTTPException(
+                status_code=422,
+                detail="Event hour follows batch creation."
+            )
+
         records.append((
             event.guild_id,
             event.channel_id,
@@ -472,19 +491,33 @@ def record_activity_batch(batch: ActivityBatch):
             event.message_count
         ))
 
+    canonical = json.dumps(
+        [created_at.isoformat(), sorted(records)], separators=(",", ":")
+    )
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    batch_id = str(batch.batch_id)
+
     with sqlite3.connect(DB_PATH, timeout=30) as db:
+        # Serialize the legacy schema upgrade and ID claim with the activity writes.
+        db.execute("BEGIN IMMEDIATE")
+        columns = db.execute("PRAGMA table_info(processed_batches)")
+        if "payload_sha256" not in {row[1] for row in columns}:
+            db.execute("ALTER TABLE processed_batches ADD COLUMN payload_sha256 TEXT")
 
         result = db.execute("""
-            INSERT OR IGNORE INTO processed_batches
-            (batch_id)
-            VALUES (?)
-        """, (str(batch.batch_id),))
+            INSERT INTO processed_batches (batch_id, payload_sha256)
+            VALUES (?, ?) ON CONFLICT(batch_id) DO NOTHING
+        """, (batch_id, digest))
 
         if result.rowcount == 0:
-
-            return {
-                "status": "already_processed"
-            }
+            previous = db.execute(
+                "SELECT payload_sha256 FROM processed_batches WHERE batch_id = ?",
+                (batch_id,),
+            ).fetchone()[0]
+            # Original payloads cannot be reconstructed from legacy aggregates.
+            if previous is not None and previous != digest:
+                raise HTTPException(status_code=409, detail="Batch ID conflict.")
+            return {"status": "already_processed"}
 
         db.executemany("""
             INSERT INTO discord_activity (

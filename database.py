@@ -38,6 +38,7 @@ with sqlite3.connect(DB_PATH) as db:
     db.execute("""
         CREATE TABLE IF NOT EXISTS processed_batches (
             batch_id TEXT PRIMARY KEY,
+            payload_sha256 TEXT,
             processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     """)

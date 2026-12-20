@@ -26,3 +26,6 @@ coverage.xml
 
 # Database backups
 backups/
+
+# Private development references
+/ARGUS-conversations.local.md
