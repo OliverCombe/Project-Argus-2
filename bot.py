@@ -33,6 +33,10 @@ from ontology.presentation import (
     build_observations_embed
 )
 
+from ontology.visualization import (
+    generate_observation_chart
+)
+import asyncio
 import discord
 import os
 import httpx
@@ -66,6 +70,7 @@ class ArgusClient(discord.Client):
             "object_descendants",
             "object_observation_types",
             "object_observations",
+            "object_chart",
         }
 
         registered_commands = tree.get_commands()
@@ -1633,5 +1638,138 @@ async def object_observations(
         ),
         build_observations_embed
     )
+
+@tree.command(
+    name="object_chart",
+    description="Visualize historical ontology observations"
+)
+@app_commands.describe(
+    object_id="Select an ontology object",
+    observation_type="Measurement to visualize",
+    period="Historical observation period"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+@app_commands.choices(
+    observation_type=[
+        app_commands.Choice(
+            name="Message Count",
+            value="message_count"
+        ),
+        app_commands.Choice(
+            name="Collection Coverage",
+            value="collection_coverage"
+        )
+    ],
+    period=[
+        app_commands.Choice(
+            name="24 Hours",
+            value="24h"
+        ),
+        app_commands.Choice(
+            name="7 Days",
+            value="7d"
+        ),
+        app_commands.Choice(
+            name="30 Days",
+            value="30d"
+        )
+    ]
+)
+async def object_chart(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100],
+    observation_type: str = "message_count",
+    period: str = "7d"
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    chart = None
+
+    try:
+
+        result = await ontology_operations.get_observations(
+            object_id,
+            observation_type=observation_type,
+            period=period
+        )
+
+        chart = await asyncio.to_thread(
+            generate_observation_chart,
+            result
+        )
+
+        embed = build_observations_embed(
+            result
+        )
+
+        embed.set_image(
+            url="attachment://observation.png"
+        )
+
+        file = discord.File(
+            chart,
+            filename="observation.png"
+        )
+
+        try:
+
+            await interaction.followup.send(
+                embed=embed,
+                file=file,
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+
+        finally:
+
+            file.close()
+
+    except httpx.HTTPStatusError as error:
+
+        if error.response.status_code == 404:
+
+            message = "Ontology object not found."
+
+        elif error.response.status_code == 422:
+
+            message = "Unsupported observation request."
+
+        else:
+
+            message = "Unable to retrieve observations."
+
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
+
+    except ValueError:
+
+        await interaction.followup.send(
+            "Invalid or unsupported visualization request.",
+            ephemeral=True
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "The observation service is unavailable.",
+            ephemeral=True
+        )
+
+    finally:
+
+        if chart is not None:
+
+            chart.close()
 
 client.run(os.getenv("DISCORD_TOKEN"))
