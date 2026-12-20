@@ -236,6 +236,10 @@ def test_unsupported_platform_empty(
 
     assert response.json() == {
         "total_objects": 0,
+        "returned_objects": 0,
+        "limit": 50,
+        "offset": 0,
+        "has_more": False,
         "objects": []
     }
 
@@ -467,6 +471,19 @@ def test_empty_reporting_scope(
 
     assert response.json() == {
         "total_objects": 0,
+        "returned_objects": 0,
+        "limit": 50,
+        "offset": 0,
+        "has_more": False,
+        "objects": []
+    }
+
+    assert response.json() == {
+        "total_objects": 0,
+        "returned_objects": 0,
+        "limit": 50,
+        "offset": 0,
+        "has_more": False,
         "objects": []
     }
 
@@ -626,6 +643,10 @@ def test_api_channel_has_no_children(
     assert response.json() == {
         "object_id": channel.object_id,
         "total_children": 0,
+        "returned_children": 0,
+        "limit": 50,
+        "offset": 0,
+        "has_more": False,
         "children": []
     }
 
@@ -2066,4 +2087,260 @@ def test_api_private_metadata_not_exposed(
     assert returned_server["properties"] == {
         "collection_enabled": True,
         "reporting_enabled": True
+    }
+
+@pytest.mark.parametrize(
+    "endpoint,total_key,returned_key,items_key,expected",
+    [
+        (
+            "objects",
+            "total_objects",
+            "returned_objects",
+            "objects",
+            5
+        ),
+        (
+            "children",
+            "total_children",
+            "returned_children",
+            "children",
+            2
+        ),
+        (
+            "descendants",
+            "total_descendants",
+            "returned_descendants",
+            "descendants",
+            4
+        )
+    ]
+)
+def test_api_pagination(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint,
+    total_key,
+    returned_key,
+    items_key,
+    expected
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    if endpoint == "objects":
+
+        path = "/ontology/objects"
+
+    else:
+
+        path = (
+            f"/ontology/objects/"
+            f"{platform.object_id}/{endpoint}"
+        )
+
+    first_response = api_client.get(
+        path,
+        params={"limit": 1, "offset": 0},
+        headers=auth_headers
+    )
+
+    second_response = api_client.get(
+        path,
+        params={"limit": 1, "offset": 1},
+        headers=auth_headers
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    first = first_response.json()
+    second = second_response.json()
+
+    assert first[total_key] == expected
+    assert second[total_key] == expected
+
+    assert first[returned_key] == 1
+    assert second[returned_key] == 1
+
+    assert first["has_more"] is True
+
+    assert (
+        first[items_key][0]["object_id"]
+        != second[items_key][0]["object_id"]
+    )
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["objects", "children", "descendants"]
+)
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 0},
+        {"limit": 201},
+        {"offset": -1}
+    ]
+)
+def test_api_invalid_pagination(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint,
+    params
+):
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    if endpoint == "objects":
+
+        path = "/ontology/objects"
+
+    else:
+
+        path = (
+            f"/ontology/objects/"
+            f"{platform.object_id}/{endpoint}"
+        )
+
+    response = api_client.get(
+        path,
+        params=params,
+        headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+def test_api_pagination_excludes_hidden_objects(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/objects",
+        params={
+            "object_type": "server",
+            "limit": 1
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_objects"] == 1
+    assert result["returned_objects"] == 1
+    assert result["has_more"] is False
+
+    assert result["objects"][0]["external_id"] == (
+        "111111"
+    )
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "list",
+        "object",
+        "children",
+        "parent",
+        "descendants",
+        "search"
+    ]
+)
+def test_api_dynamic_authorization_metadata(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    server.properties = {
+        "collection_enabled": False,
+        "reporting_enabled": False
+    }
+
+    query_engine.repository.upsert_object(server)
+
+    paths = {
+        "list": "/ontology/objects",
+        "object": (
+            f"/ontology/objects/{server.object_id}"
+        ),
+        "children": (
+            f"/ontology/objects/{platform.object_id}/children"
+        ),
+        "parent": (
+            f"/ontology/objects/{channel.object_id}/parent"
+        ),
+        "descendants": (
+            f"/ontology/objects/{platform.object_id}/descendants"
+        ),
+        "search": "/ontology/search?q=111111"
+    }
+
+    response = api_client.get(
+        paths[endpoint],
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    if endpoint == "object":
+
+        objects = [result]
+
+    elif endpoint == "parent":
+
+        objects = [result["parent"]]
+
+    elif endpoint == "children":
+
+        objects = result["children"]
+
+    elif endpoint == "descendants":
+
+        objects = result["descendants"]
+
+    else:
+
+        objects = result["objects"]
+
+    returned_server = next(
+        obj
+        for obj in objects
+        if obj["object_id"] == server.object_id
+    )
+
+    assert returned_server["properties"] == {
+        "collection_enabled": True,
+        "reporting_enabled": True
+    }
+
+    stored_server = query_engine.repository.get_object(
+        server.object_id
+    )
+
+    assert stored_server.properties == {
+        "collection_enabled": False,
+        "reporting_enabled": False
     }

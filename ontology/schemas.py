@@ -31,17 +31,24 @@ class PublicOntologyRelationship(BaseModel):
     relationship_type: RelationshipType
     created_at: datetime
 
+class PaginationResponse(BaseModel):
 
-class ObjectListResponse(BaseModel):
+    limit: int
+    offset: int
+    has_more: bool
+
+class ObjectListResponse(PaginationResponse):
 
     total_objects: int
+    returned_objects: int
     objects: List[PublicOntologyObject]
 
 
-class ChildrenResponse(BaseModel):
+class ChildrenResponse(PaginationResponse):
 
     object_id: str
     total_children: int
+    returned_children: int
     children: List[PublicOntologyObject]
 
 
@@ -51,10 +58,11 @@ class ParentResponse(BaseModel):
     parent: Optional[PublicOntologyObject]
 
 
-class DescendantsResponse(BaseModel):
+class DescendantsResponse(PaginationResponse):
 
     object_id: str
     total_descendants: int
+    returned_descendants: int
     descendants: List[PublicOntologyObject]
 
 
@@ -66,12 +74,10 @@ class RelationshipsResponse(BaseModel):
     outgoing: List[PublicOntologyRelationship]
 
 
-class SearchResponse(BaseModel):
+class SearchResponse(PaginationResponse):
 
     query: str
     total_matches: int
     returned_matches: int
-    limit: int
-    offset: int
-    has_more: bool
     objects: List[PublicOntologyObject]
+

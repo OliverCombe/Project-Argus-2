@@ -9,7 +9,7 @@ from ontology.schemas import (
 )
 
 
-def serialize_properties(obj):
+def serialize_properties(obj, engine=None):
 
     if obj.platform != PlatformType.DISCORD:
 
@@ -19,13 +19,25 @@ def serialize_properties(obj):
 
     if obj.object_type == ObjectType.SERVER:
 
+        if engine is None:
+
+            return {
+                key: properties[key]
+                for key in (
+                    "collection_enabled",
+                    "reporting_enabled"
+                )
+                if type(properties.get(key)) is bool
+            }
+
         return {
-            key: properties[key]
-            for key in (
-                "collection_enabled",
-                "reporting_enabled"
+            "collection_enabled": (
+                obj.external_id in engine.allowed_guilds
+            ),
+            "reporting_enabled": (
+                obj.external_id in engine.allowed_guilds
+                and obj.external_id in engine.reporting_guilds
             )
-            if type(properties.get(key)) is bool
         }
 
     if obj.object_type == ObjectType.CHANNEL:
@@ -62,7 +74,7 @@ def serialize_properties(obj):
     return {}
 
 
-def serialize_object(obj):
+def serialize_object(obj, engine=None):
 
     return PublicOntologyObject(
         object_id=obj.object_id,
@@ -70,15 +82,18 @@ def serialize_object(obj):
         name=obj.name,
         external_id=obj.external_id,
         platform=obj.platform,
-        properties=serialize_properties(obj),
+        properties=serialize_properties(
+            obj,
+            engine=engine
+        ),
         created_at=obj.created_at
     )
 
 
-def serialize_objects(objects):
+def serialize_objects(objects, engine=None):
 
     return [
-        serialize_object(obj)
+        serialize_object(obj, engine=engine)
         for obj in objects
     ]
 

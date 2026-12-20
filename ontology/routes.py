@@ -13,6 +13,12 @@ from ontology.models import (
     PlatformType
 )
 
+from ontology.pagination import (
+    paginate,
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE
+)
+
 from ontology.query import OntologyQueryEngine
 from ontology.resolver import ObservationResolver
 
@@ -84,6 +90,15 @@ def get_query_engine(request: Request):
 def list_objects(
     object_type: Optional[ObjectType] = None,
     platform: Optional[PlatformType] = None,
+    limit: int = Query(
+        default=DEFAULT_PAGE_SIZE,
+        ge=1,
+        le=MAX_PAGE_SIZE
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0
+    ),
     engine: OntologyQueryEngine = Depends(
         get_query_engine
     )
@@ -94,9 +109,20 @@ def list_objects(
         platform=platform
     )
 
+    page, pagination = paginate(
+        objects,
+        limit=limit,
+        offset=offset
+    )
+
     return {
         "total_objects": len(objects),
-        "objects": serialize_objects(objects)
+        "returned_objects": len(page),
+        "objects": serialize_objects(
+            page,
+            engine=engine
+        ),
+        **pagination
     }
 
 
@@ -114,7 +140,8 @@ def get_object(
     try:
 
         return serialize_object(
-    engine.get_object(object_id)
+            engine.get_object(object_id),
+            engine=engine
         )
 
     except LookupError:
@@ -130,6 +157,15 @@ def get_object(
 )
 def get_children(
     object_id: str,
+    limit: int = Query(
+        default=DEFAULT_PAGE_SIZE,
+        ge=1,
+        le=MAX_PAGE_SIZE
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0
+    ),
     engine: OntologyQueryEngine = Depends(
         get_query_engine
     )
@@ -146,10 +182,21 @@ def get_children(
             detail="Ontology object not found."
         )
 
+    page, pagination = paginate(
+        children,
+        limit=limit,
+        offset=offset
+    )
+
     return {
         "object_id": object_id,
         "total_children": len(children),
-        "children": serialize_objects(children)
+        "returned_children": len(page),
+        "children": serialize_objects(
+            page,
+            engine=engine
+        ),
+        **pagination
     }
 
 
@@ -178,7 +225,7 @@ def get_parent(
     return {
         "object_id": object_id,
         "parent": (
-            serialize_object(parent)
+            serialize_object(parent, engine=engine)
             if parent is not None
             else None
         )
@@ -191,6 +238,15 @@ def get_parent(
 )
 def get_descendants(
     object_id: str,
+    limit: int = Query(
+        default=DEFAULT_PAGE_SIZE,
+        ge=1,
+        le=MAX_PAGE_SIZE
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0
+    ),
     engine: OntologyQueryEngine = Depends(
         get_query_engine
     )
@@ -209,10 +265,21 @@ def get_descendants(
             detail="Ontology object not found."
         )
 
+    page, pagination = paginate(
+        descendants,
+        limit=limit,
+        offset=offset
+    )
+
     return {
         "object_id": object_id,
         "total_descendants": len(descendants),
-        "descendants": serialize_objects(descendants)
+        "returned_descendants": len(page),
+        "descendants": serialize_objects(
+            page,
+            engine=engine
+        ),
+        **pagination
     }
 
 
@@ -272,9 +339,9 @@ def search_objects(
     object_type: Optional[ObjectType] = None,
     platform: Optional[PlatformType] = None,
     limit: int = Query(
-        default=50,
+        default=DEFAULT_PAGE_SIZE,
         ge=1,
-        le=200
+        le=MAX_PAGE_SIZE
     ),
     offset: int = Query(
         default=0,
@@ -300,18 +367,21 @@ def search_objects(
             detail=str(error)
         )
 
-    total = len(results)
-
-    page = results[offset:offset + limit]
+    page, pagination = paginate(
+        results,
+        limit=limit,
+        offset=offset
+    )
 
     return {
         "query": q.strip(),
-        "total_matches": total,
+        "total_matches": len(results),
         "returned_matches": len(page),
-        "limit": limit,
-        "offset": offset,
-        "has_more": offset + len(page) < total,
-        "objects": serialize_objects(page)
+        "objects": serialize_objects(
+            page,
+            engine=engine
+        ),
+        **pagination
     }
 
 @router.get("/objects/{object_id}/observation-types")
@@ -427,19 +497,3 @@ def get_observations(
             status_code=422,
             detail=str(error)
         )
-
-from ontology.schemas import (
-    PublicOntologyObject,
-    ObjectListResponse,
-    ChildrenResponse,
-    ParentResponse,
-    DescendantsResponse,
-    RelationshipsResponse,
-    SearchResponse
-)
-
-from ontology.serialization import (
-    serialize_object,
-    serialize_objects,
-    serialize_relationships
-)
