@@ -1,6 +1,5 @@
 import sqlite3
-
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 
@@ -60,42 +59,42 @@ def test_valid_api_key(api_client, auth_headers):
     assert response.status_code == 200
 
 
-def test_unauthorized_guild(api_client, auth_headers):
+def test_unauthorized_guild(api_client, local_headers):
 
     response = api_client.get(
         "/discord/activity/999999",
-        headers=auth_headers
+        headers=local_headers
     )
 
     assert response.status_code == 403
 
 
-def test_batch_ingestion(api_client, auth_headers):
+def test_batch_ingestion(api_client, ingestion_headers):
 
     response = api_client.post(
         "/discord/activity/batch",
         json=make_batch(),
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     assert response.status_code == 200
     assert response.json()["status"] == "recorded"
 
 
-def test_batch_deduplication(api_client, auth_headers):
+def test_batch_deduplication(api_client, ingestion_headers, local_headers):
 
     batch = make_batch()
 
     first = api_client.post(
         "/discord/activity/batch",
         json=batch,
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     second = api_client.post(
         "/discord/activity/batch",
         json=batch,
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     assert first.json()["status"] == "recorded"
@@ -106,13 +105,13 @@ def test_batch_deduplication(api_client, auth_headers):
 
     activity = api_client.get(
         "/discord/activity/111111",
-        headers=auth_headers
+        headers=local_headers
     )
 
     assert activity.json()["total_messages"] == 5
 
 
-def test_guild_isolation(api_client, auth_headers):
+def test_guild_isolation(api_client, ingestion_headers, local_headers):
 
     for guild_id, count in (
         ("111111", 5),
@@ -122,26 +121,26 @@ def test_guild_isolation(api_client, auth_headers):
         response = api_client.post(
             "/discord/activity/batch",
             json=make_batch(guild_id, count),
-            headers=auth_headers
+            headers=ingestion_headers
         )
 
         assert response.status_code == 200
 
     first = api_client.get(
         "/discord/activity/111111",
-        headers=auth_headers
+        headers=local_headers
     )
 
     second = api_client.get(
         "/discord/activity/222222",
-        headers=auth_headers
+        headers=local_headers
     )
 
     assert first.json()["total_messages"] == 5
     assert second.json()["total_messages"] == 10
 
 
-def test_expired_batch(api_client, auth_headers):
+def test_expired_batch(api_client, ingestion_headers):
 
     from config import MAX_BATCH_AGE_DAYS
 
@@ -155,13 +154,13 @@ def test_expired_batch(api_client, auth_headers):
     response = api_client.post(
         "/discord/activity/batch",
         json=batch,
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     assert response.status_code == 410
 
 
-def test_future_batch(api_client, auth_headers):
+def test_future_batch(api_client, ingestion_headers):
 
     batch = make_batch()
 
@@ -173,18 +172,18 @@ def test_future_batch(api_client, auth_headers):
     response = api_client.post(
         "/discord/activity/batch",
         json=batch,
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     assert response.status_code == 422
 
 
-def test_heartbeat(api_client, auth_headers, test_db):
+def test_heartbeat(api_client, ingestion_headers, test_db):
 
     response = api_client.post(
         "/discord/heartbeat",
         json={"guild_id": "111111"},
-        headers=auth_headers
+        headers=ingestion_headers
     )
 
     assert response.status_code == 200
@@ -199,11 +198,11 @@ def test_heartbeat(api_client, auth_headers, test_db):
     assert count == 1
 
 
-def test_unknown_coverage(api_client, auth_headers):
+def test_unknown_coverage(api_client, local_headers):
 
     response = api_client.get(
         "/discord/trends/111111?period=24h",
-        headers=auth_headers
+        headers=local_headers
     )
 
     assert response.status_code == 200
@@ -217,11 +216,11 @@ def test_unknown_coverage(api_client, auth_headers):
         for item in timeline
     )
 
-def test_database_health(api_client, auth_headers):
+def test_database_health(api_client, admin_headers):
 
     response = api_client.get(
         "/system/database",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.status_code == 200

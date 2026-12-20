@@ -1,14 +1,11 @@
 import asyncio
 import sqlite3
-
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from fastapi.testclient import TestClient
 
 import api
-
 from ontology.query import OntologyQueryEngine
 from ontology.resolver import ObservationResolver
 from ontology.synchronization import OntologySynchronizer
@@ -55,12 +52,6 @@ def e2e_client(test_db, monkeypatch):
         api,
         "DB_PATH",
         test_db
-    )
-
-    monkeypatch.setattr(
-        api,
-        "API_KEY",
-        "argus-e2e-key"
     )
 
     allowed = {111111, 222222}
@@ -141,7 +132,7 @@ def e2e_client(test_db, monkeypatch):
         yield {
             "client": client,
             "headers": {
-                "x-api-key": "argus-e2e-key"
+                "x-api-key": "c" * 64
             },
             "hour": hour,
             "db_path": test_db
@@ -152,7 +143,7 @@ def get(e2e, path, params=None):
 
     return e2e["client"].get(
         path,
-        headers=e2e["headers"],
+        headers={"x-api-key": "d" * 64} if path.startswith("/system/") else e2e["headers"],
         params=params
     )
 

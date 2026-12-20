@@ -2,13 +2,7 @@ import sqlite3
 
 import pytest
 
-from ontology.models import (
-    OntologyObject,
-    ObjectType,
-    PlatformType,
-    RelationshipType
-)
-
+from ontology.models import ObjectType, OntologyObject, PlatformType, RelationshipType
 from ontology.query import OntologyQueryEngine
 from ontology.resolver import ObservationResolver
 from ontology.synchronization import OntologySynchronizer

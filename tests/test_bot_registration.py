@@ -4,7 +4,6 @@ import pytest
 
 import bot
 
-
 CENTRAL_COMMANDS = {
     "servers",
     "server_activity",

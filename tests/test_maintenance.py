@@ -1,12 +1,10 @@
 import sqlite3
-
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 def test_activity_retention(test_db, monkeypatch):
 
     import maintenance
-
     from config import ACTIVITY_RETENTION_DAYS
 
     monkeypatch.setattr(
@@ -49,7 +47,6 @@ def test_activity_retention(test_db, monkeypatch):
 def test_processed_batch_retention(test_db, monkeypatch):
 
     import maintenance
-
     from config import BATCH_RETENTION_DAYS
 
     monkeypatch.setattr(

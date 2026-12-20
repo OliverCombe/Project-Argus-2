@@ -3,8 +3,11 @@ import sqlite3
 
 import pytest
 
-
 os.environ["ARGUS_API_KEY"] = "argus-test-key"
+os.environ["ARGUS_INGESTION_KEY"] = "a" * 64
+os.environ["ARGUS_LOCAL_ANALYTICS_KEY"] = "b" * 64
+os.environ["ARGUS_REPORTING_KEY"] = "c" * 64
+os.environ["ARGUS_ADMINISTRATION_KEY"] = "d" * 64
 os.environ["DISCORD_TOKEN"] = "test-token"
 os.environ["DISCORD_GUILD_IDS"] = "111111,222222"
 os.environ["ARGUS_API_URL"] = "http://127.0.0.1:8000"
@@ -89,17 +92,11 @@ def queue(tmp_path, monkeypatch):
 @pytest.fixture
 def api_client(test_db, monkeypatch):
 
-    import api
-
     from fastapi.testclient import TestClient
 
-    monkeypatch.setattr(api, "DB_PATH", test_db)
+    import api
 
-    monkeypatch.setattr(
-        api,
-        "API_KEY",
-        "argus-test-key"
-    )
+    monkeypatch.setattr(api, "DB_PATH", test_db)
 
     return TestClient(api.app)
 
@@ -108,5 +105,21 @@ def api_client(test_db, monkeypatch):
 def auth_headers():
 
     return {
-        "x-api-key": "argus-test-key"
+        "x-api-key": "c" * 64
     }
+
+
+
+@pytest.fixture
+def admin_headers():
+    return {"x-api-key": "d" * 64}
+
+
+@pytest.fixture
+def local_headers():
+    return {"x-api-key": "b" * 64}
+
+
+@pytest.fixture
+def ingestion_headers():
+    return {"x-api-key": "a" * 64}

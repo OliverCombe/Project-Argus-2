@@ -1,47 +1,28 @@
-from typing import Optional, Literal
+from typing import Literal, Optional
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Request,
-    Query
-)
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from ontology.models import (
-    ObjectType,
-    PlatformType
-)
-
-from ontology.pagination import (
-    paginate,
-    DEFAULT_PAGE_SIZE,
-    MAX_PAGE_SIZE
-)
-
+from ontology.models import ObjectType, PlatformType
+from ontology.observations import ObservationSeries, ObservationType
+from ontology.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate
 from ontology.query import OntologyQueryEngine
 from ontology.resolver import ObservationResolver
-
-from ontology.observations import (
-    ObservationType,
-    ObservationSeries
-)
-
 from ontology.schemas import (
-    PublicOntologyObject,
-    ObjectListResponse,
     ChildrenResponse,
-    ParentResponse,
     DescendantsResponse,
+    ObjectListResponse,
+    ParentResponse,
+    PublicOntologyObject,
     RelationshipsResponse,
-    SearchResponse
+    SearchResponse,
 )
-
 from ontology.serialization import (
     serialize_object,
     serialize_objects,
-    serialize_relationships
+    serialize_relationships,
 )
+from security.models import Permission
+from security.runtime import guard
 
 router = APIRouter(
     prefix="/ontology",
@@ -84,7 +65,7 @@ def get_query_engine(request: Request):
 
 
 @router.get(
-    "/objects",
+    "/objects", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=ObjectListResponse
 )
 def list_objects(
@@ -127,7 +108,7 @@ def list_objects(
 
 
 @router.get(
-    "/objects/{object_id}",
+    "/objects/{object_id}", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=PublicOntologyObject
 )
 def get_object(
@@ -152,7 +133,7 @@ def get_object(
         )
 
 @router.get(
-    "/objects/{object_id}/children",
+    "/objects/{object_id}/children", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=ChildrenResponse
 )
 def get_children(
@@ -201,7 +182,7 @@ def get_children(
 
 
 @router.get(
-    "/objects/{object_id}/parent",
+    "/objects/{object_id}/parent", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=ParentResponse
 )
 def get_parent(
@@ -233,7 +214,7 @@ def get_parent(
 
 
 @router.get(
-    "/objects/{object_id}/descendants",
+    "/objects/{object_id}/descendants", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=DescendantsResponse
 )
 def get_descendants(
@@ -284,7 +265,7 @@ def get_descendants(
 
 
 @router.get(
-    "/objects/{object_id}/relationships",
+    "/objects/{object_id}/relationships", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=RelationshipsResponse
 )
 def get_relationships(
@@ -327,7 +308,7 @@ def get_relationships(
     }
 
 @router.get(
-    "/search",
+    "/search", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=SearchResponse
 )
 def search_objects(
@@ -384,7 +365,7 @@ def search_objects(
         **pagination
     }
 
-@router.get("/objects/{object_id}/observation-types")
+@router.get("/objects/{object_id}/observation-types", dependencies=[guard(Permission.READ_OBSERVATIONS)])
 def get_observation_types(
     object_id: str,
     engine: OntologyQueryEngine = Depends(
@@ -429,7 +410,7 @@ def get_observation_types(
     }
 
 @router.get(
-    "/objects/{object_id}/observations",
+    "/objects/{object_id}/observations", dependencies=[guard(Permission.READ_OBSERVATIONS)],
     response_model=ObservationSeries
 )
 def get_observations(

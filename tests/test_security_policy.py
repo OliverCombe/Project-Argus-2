@@ -2,19 +2,13 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from security.models import (
-    AuthenticatedPrincipal,
-    CredentialRole,
-    Permission
-)
-
+from security.models import AuthenticatedPrincipal, CredentialRole, Permission
 from security.policy import (
     ROLE_PERMISSIONS,
     get_permissions,
     has_permission,
-    require_permission
+    require_permission,
 )
-
 
 EXPECTED_PERMISSIONS = {
 

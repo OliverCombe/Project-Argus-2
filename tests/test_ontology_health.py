@@ -54,7 +54,7 @@ def test_ontology_health_invalid_api_key(
 
 def test_ontology_health_unavailable(
     api_client,
-    auth_headers,
+    admin_headers,
     monkeypatch
 ):
 
@@ -69,7 +69,7 @@ def test_ontology_health_unavailable(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.status_code == 503
@@ -77,13 +77,13 @@ def test_ontology_health_unavailable(
 
 def test_ontology_health_initializing(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.status_code == 200
@@ -93,7 +93,7 @@ def test_ontology_health_initializing(
 
 def test_ontology_health_operational(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
@@ -105,7 +105,7 @@ def test_ontology_health_operational(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.status_code == 200
@@ -115,7 +115,7 @@ def test_ontology_health_operational(
 
 def test_ontology_health_degraded(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
@@ -125,7 +125,7 @@ def test_ontology_health_degraded(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.status_code == 200
@@ -135,7 +135,7 @@ def test_ontology_health_degraded(
 
 def test_ontology_health_active_synchronization(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
@@ -143,7 +143,7 @@ def test_ontology_health_active_synchronization(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.json()["running"] is True
@@ -151,13 +151,13 @@ def test_ontology_health_active_synchronization(
 
 def test_ontology_health_interval(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.json()["interval_seconds"] == 300
@@ -165,7 +165,7 @@ def test_ontology_health_interval(
 
 def test_ontology_health_counters(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
@@ -174,7 +174,7 @@ def test_ontology_health_counters(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     result = response.json()
@@ -185,7 +185,7 @@ def test_ontology_health_counters(
 
 def test_ontology_health_last_result(
     api_client,
-    auth_headers,
+    admin_headers,
     health_service
 ):
 
@@ -198,7 +198,7 @@ def test_ontology_health_last_result(
 
     response = api_client.get(
         "/system/ontology",
-        headers=auth_headers
+        headers=admin_headers
     )
 
     assert response.json()["last_result"] == (

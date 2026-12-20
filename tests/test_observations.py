@@ -1,28 +1,13 @@
 import sqlite3
-
 from datetime import datetime, timezone
 
 import pytest
 
-from ontology.models import (
-    OntologyObject,
-    ObjectType,
-    PlatformType
-)
-
-from ontology.observations import (
-    ObservationType,
-    ObservationQuality
-)
-
-from ontology.schema import initialize_ontology
-
-from ontology.synchronization import (
-    OntologySynchronizer
-)
-
+from ontology.models import ObjectType, OntologyObject, PlatformType
+from ontology.observations import ObservationQuality, ObservationType
 from ontology.resolver import ObservationResolver
-
+from ontology.schema import initialize_ontology
+from ontology.synchronization import OntologySynchronizer
 
 NOW = datetime(
     2026, 1, 2, 0, 30,

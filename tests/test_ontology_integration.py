@@ -198,8 +198,8 @@ async def test_lifespan_creates_query_engine(
 ):
 
     import asyncio
-    import api
 
+    import api
     from ontology.query import OntologyQueryEngine
 
     async def idle_maintenance():

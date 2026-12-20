@@ -221,8 +221,8 @@ async def test_concurrent_synchronization(
     successful_result
 ):
 
-    import time
     import threading
+    import time
 
     active = 0
     maximum_active = 0

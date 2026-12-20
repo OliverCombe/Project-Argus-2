@@ -1,9 +1,6 @@
 import pytest
 
-from ontology.presentation import (
-    build_graph_embed,
-    build_parent_embed
-)
+from ontology.presentation import build_graph_embed, build_parent_embed
 
 
 @pytest.fixture

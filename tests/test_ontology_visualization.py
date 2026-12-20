@@ -5,9 +5,9 @@ import matplotlib.pyplot as plt
 import pytest
 
 from ontology.visualization import (
-    prepare_chart_data,
     build_quality_series,
-    generate_observation_chart
+    generate_observation_chart,
+    prepare_chart_data,
 )
 
 

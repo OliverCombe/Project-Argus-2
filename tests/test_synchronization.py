@@ -3,12 +3,8 @@ import sqlite3
 import pytest
 
 from ontology.models import ObjectType
-
 from ontology.schema import initialize_ontology
-
-from ontology.synchronization import (
-    OntologySynchronizer
-)
+from ontology.synchronization import OntologySynchronizer
 
 
 @pytest.fixture

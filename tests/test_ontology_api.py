@@ -456,11 +456,7 @@ def test_empty_reporting_scope(
         reporting_guilds=set()
     )
 
-    monkeypatch.setattr(
-        api.app.state,
-        "ontology_query_engine",
-        restricted
-    )
+    api.app.state.ontology_query_engine = restricted
 
     response = api_client.get(
         "/ontology/objects",
@@ -1319,11 +1315,7 @@ def test_search_empty_reporting_scope(
         reporting_guilds=set()
     )
 
-    monkeypatch.setattr(
-        api.app.state,
-        "ontology_query_engine",
-        restricted
-    )
+    api.app.state.ontology_query_engine = restricted
 
     response = api_client.get(
         "/ontology/search",
@@ -1389,7 +1381,6 @@ def observation_resolver(
 ):
 
     import api
-
     from ontology.resolver import ObservationResolver
 
     resolver = ObservationResolver(
@@ -1708,7 +1699,7 @@ def test_observation_values_and_quality(
     observation_resolver
 ):
 
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
 
     hour = datetime.now(timezone.utc).replace(
         minute=0,
@@ -1915,7 +1906,6 @@ def test_observation_resolver_independent_authorization(
 ):
 
     import api
-
     from ontology.resolver import ObservationResolver
 
     restricted = ObservationResolver(
@@ -1949,8 +1939,8 @@ async def test_lifespan_creates_observation_resolver(
 ):
 
     import asyncio
-    import api
 
+    import api
     from ontology.resolver import ObservationResolver
 
     async def idle_maintenance():

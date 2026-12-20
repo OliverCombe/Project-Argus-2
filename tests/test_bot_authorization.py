@@ -5,7 +5,6 @@ import pytest
 
 import bot
 
-
 CONTROL_GUILD = 999999
 OPERATOR = 123456
 UNAUTHORIZED_USER = 999888

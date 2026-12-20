@@ -1,39 +1,42 @@
-
-import os
 import httpx
 
-from dotenv import load_dotenv
+from security.models import CredentialRole
+from security.runtime import API_BASE, STORE
 
-load_dotenv()
 
-API_URL = os.getenv(
-    "ARGUS_API_URL",
-    "http://127.0.0.1:8000"
-)
+def _role(method, path):
+    if method == "POST" and path in (
+        "/events", "/discord/activity/batch", "/discord/heartbeat"
+    ):
+        return CredentialRole.INGESTION
+    if method == "GET":
+        if path == "/":
+            return None
+        if path in ("/system/database", "/system/ontology"):
+            return CredentialRole.ADMINISTRATION
+        if path == "/statistics" or path.startswith(("/ontology/", "/reporting/discord/")):
+            return CredentialRole.REPORTING
+        if path.startswith("/discord/"):
+            return CredentialRole.LOCAL_ANALYTICS
+    raise ValueError("Unsupported API endpoint.")
 
-API_KEY = os.getenv("ARGUS_API_KEY")
+
+async def _request(method, endpoint, **kwargs):
+    role = _role(method, endpoint.partition("?")[0])
+    headers = {"x-api-key": STORE.get_key(role)} if role else {}
+    async with httpx.AsyncClient(
+        timeout=10, trust_env=False, follow_redirects=False
+    ) as client:
+        response = await client.request(
+            method, API_BASE + endpoint, headers=headers, **kwargs
+        )
+        response.raise_for_status()
+        return response.json()
 
 
 async def get(endpoint):
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.get(
-            f"{API_URL}{endpoint}",
-            headers={"x-api-key": API_KEY}
-        )
-
-        response.raise_for_status()
-        return response.json()
+    return await _request("GET", endpoint)
 
 
 async def post(endpoint, data):
-    async with httpx.AsyncClient(timeout=10) as client:
-
-        response = await client.post(
-            f"{API_URL}{endpoint}",
-            headers={"x-api-key": API_KEY},
-            json=data
-        )
-
-        response.raise_for_status()
-
-        return response.json()
+    return await _request("POST", endpoint, json=data)

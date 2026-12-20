@@ -1,9 +1,9 @@
 import pytest
 
 from ontology.presentation import (
-    format_object_type,
     build_overview_embed,
-    build_search_embed
+    build_search_embed,
+    format_object_type,
 )
 
 

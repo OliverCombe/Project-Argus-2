@@ -1,11 +1,10 @@
 import pytest
 
 from ontology.analysis import summarize_observations
-
 from ontology.presentation import (
-    format_measurement,
     build_observation_types_embed,
-    build_observations_embed
+    build_observations_embed,
+    format_measurement,
 )
 
 

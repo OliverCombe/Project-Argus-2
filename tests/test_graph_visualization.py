@@ -2,9 +2,9 @@ import matplotlib.pyplot as plt
 import pytest
 
 from ontology.graph_visualization import (
-    prepare_graph_data,
     calculate_graph_layout,
-    generate_hierarchy_chart
+    generate_hierarchy_chart,
+    prepare_graph_data,
 )
 
 

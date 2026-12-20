@@ -1,32 +1,30 @@
-import sqlite3
-import secrets
 import asyncio
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
-from maintenance import run_maintenance
-from config import MAINTENANCE_INTERVAL_HOURS
-from uuid import UUID
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal
-from config import MAX_BATCH_AGE_DAYS
-from fastapi import FastAPI, HTTPException, Header, Depends, Request
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
-from ontology.service import OntologyService
-from ontology.query import OntologyQueryEngine
-from ontology.routes import router as ontology_router
-from ontology.resolver import ObservationResolver
+
 from config import (
     DB_PATH,
-    API_KEY,
-    is_authorized_guild
-)
-from config import (
+    MAINTENANCE_INTERVAL_HOURS,
+    MAX_BATCH_AGE_DAYS,
+    PARTIAL_COVERAGE_THRESHOLD,
     RELIABLE_COVERAGE_THRESHOLD,
-    PARTIAL_COVERAGE_THRESHOLD
+    is_authorized_guild,
+    is_reporting_guild,
 )
-
-if not API_KEY:
-    raise RuntimeError("ARGUS_API_KEY is missing")
+from maintenance import run_maintenance
+from ontology.query import OntologyQueryEngine
+from ontology.resolver import ObservationResolver
+from ontology.routes import router as ontology_router
+from ontology.service import OntologyService
+from security.models import Permission
+from security.runtime import guard
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -103,19 +101,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-def authenticate(
-    x_api_key: str = Header(default="")
-):
-    if not secrets.compare_digest(x_api_key, API_KEY):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid API key"
-        )
-
-app.include_router(
-    ontology_router,
-    dependencies=[Depends(authenticate)]
-)
+app.include_router(ontology_router)
 
 def authorize_guild(guild_id: str):
 
@@ -146,7 +132,7 @@ def root():
     }
 
 
-@app.post("/events", dependencies=[Depends(authenticate)])
+@app.post("/events", dependencies=[guard(Permission.SUBMIT_EVENTS)])
 def create_event(event: Event):
 
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -171,7 +157,7 @@ def create_event(event: Event):
     }
 
 
-@app.get("/statistics", dependencies=[Depends(authenticate)])
+@app.get("/statistics", dependencies=[guard(Permission.READ_STATISTICS)])
 def statistics():
 
     with sqlite3.connect(DB_PATH) as db:
@@ -197,7 +183,7 @@ def statistics():
 
 @app.get(
     "/discord/activity/{guild_id}",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.READ_LOCAL_ACTIVITY)]
 )
 def get_discord_activity(
     guild_id: str,
@@ -260,7 +246,7 @@ def get_discord_activity(
 
 @app.get(
     "/discord/trends/{guild_id}",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.READ_LOCAL_TRENDS)]
 )
 def get_discord_trends(
     guild_id: str,
@@ -374,7 +360,7 @@ class ActivityBatch(BaseModel):
 
 @app.post(
     "/discord/activity/batch",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.SUBMIT_ACTIVITY)]
 )
 def record_activity_batch(batch: ActivityBatch):
 
@@ -507,7 +493,7 @@ def record_activity_batch(batch: ActivityBatch):
 
 @app.get(
     "/system/database",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.READ_DATABASE_HEALTH)]
 )
 def database_health():
 
@@ -559,7 +545,7 @@ class Heartbeat(BaseModel):
 
 @app.post(
     "/discord/heartbeat",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.SUBMIT_HEARTBEAT)]
 )
 def record_heartbeat(heartbeat: Heartbeat):
 
@@ -609,7 +595,7 @@ def record_heartbeat(heartbeat: Heartbeat):
 
 @app.get(
     "/discord/coverage/{guild_id}",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.READ_LOCAL_COVERAGE)]
 )
 def get_collection_coverage(
     guild_id: str,
@@ -687,7 +673,7 @@ def get_collection_coverage(
 
 @app.get(
     "/system/ontology",
-    dependencies=[Depends(authenticate)]
+    dependencies=[guard(Permission.READ_ONTOLOGY_HEALTH)]
 )
 def ontology_health(request: Request):
 
@@ -722,3 +708,42 @@ def ontology_health(request: Request):
         "status": health,
         **status
     }
+
+
+@app.get(
+    "/reporting/discord/activity/{guild_id}",
+    dependencies=[guard(Permission.READ_REPORTING_ACTIVITY)],
+)
+def reporting_activity(
+    guild_id: str,
+    period: Literal["1h", "24h", "7d", "30d", "all"] = "all"
+):
+    if not is_reporting_guild(guild_id):
+        raise HTTPException(status_code=403, detail="Reporting access denied.")
+    return get_discord_activity(guild_id, period)
+
+
+@app.get(
+    "/reporting/discord/trends/{guild_id}",
+    dependencies=[guard(Permission.READ_REPORTING_TRENDS)],
+)
+def reporting_trends(
+    guild_id: str,
+    period: Literal["24h", "7d", "30d"] = "7d"
+):
+    if not is_reporting_guild(guild_id):
+        raise HTTPException(status_code=403, detail="Reporting access denied.")
+    return get_discord_trends(guild_id, period)
+
+
+@app.get(
+    "/reporting/discord/coverage/{guild_id}",
+    dependencies=[guard(Permission.READ_REPORTING_COVERAGE)],
+)
+def reporting_coverage(
+    guild_id: str,
+    period: Literal["24h", "7d", "30d"] = "24h"
+):
+    if not is_reporting_guild(guild_id):
+        raise HTTPException(status_code=403, detail="Reporting access denied.")
+    return get_collection_coverage(guild_id, period)

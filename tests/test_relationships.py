@@ -1,14 +1,8 @@
 import pytest
 
-from ontology.models import (
-    OntologyObject,
-    ObjectType,
-    PlatformType,
-    RelationshipType
-)
-
-from ontology.schema import initialize_ontology
+from ontology.models import ObjectType, OntologyObject, PlatformType, RelationshipType
 from ontology.repository import OntologyRepository
+from ontology.schema import initialize_ontology
 
 
 @pytest.fixture

@@ -1,11 +1,7 @@
 import asyncio
 
 from api_client import get
-
-from config import (
-    REPORTING_GUILDS,
-    is_reporting_guild
-)
+from config import REPORTING_GUILDS, is_reporting_guild
 
 
 async def get_server_activity(guild_id, period="24h"):
@@ -17,7 +13,7 @@ async def get_server_activity(guild_id, period="24h"):
         )
 
     return await get(
-        f"/discord/activity/{guild_id}?period={period}"
+        f"/reporting/discord/activity/{guild_id}?period={period}"
     )
 
 
@@ -30,7 +26,7 @@ async def get_server_trends(guild_id, period="7d"):
         )
 
     return await get(
-        f"/discord/trends/{guild_id}?period={period}"
+        f"/reporting/discord/trends/{guild_id}?period={period}"
     )
 
 
@@ -43,7 +39,7 @@ async def get_server_coverage(guild_id, period="24h"):
         )
 
     return await get(
-        f"/discord/coverage/{guild_id}?period={period}"
+        f"/reporting/discord/coverage/{guild_id}?period={period}"
     )
 
 

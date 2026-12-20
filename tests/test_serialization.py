@@ -1,18 +1,17 @@
 import pytest
 
 from ontology.models import (
+    ObjectType,
     OntologyObject,
     OntologyRelationship,
-    ObjectType,
     PlatformType,
-    RelationshipType
+    RelationshipType,
 )
-
 from ontology.serialization import (
     serialize_object,
     serialize_objects,
     serialize_relationship,
-    serialize_relationships
+    serialize_relationships,
 )
 
 

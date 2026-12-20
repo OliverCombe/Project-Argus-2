@@ -6,9 +6,9 @@ import pytest
 
 from rendering import (
     CHART_LOCK,
-    RenderingService,
     RenderingBusyError,
-    RenderingTimeoutError
+    RenderingService,
+    RenderingTimeoutError,
 )
 
 
@@ -345,26 +345,20 @@ async def test_cancelled_render_disposes_result():
 
 def test_observation_shared_lock():
 
-    from ontology.visualization import (
-        CHART_LOCK as observation_lock
-    )
+    from ontology.visualization import CHART_LOCK as observation_lock
 
     assert observation_lock is CHART_LOCK
 
 
 def test_hierarchy_shared_lock():
 
-    from ontology.graph_visualization import (
-        CHART_LOCK as hierarchy_lock
-    )
+    from ontology.graph_visualization import CHART_LOCK as hierarchy_lock
 
     assert hierarchy_lock is CHART_LOCK
 
 
 def test_activity_shared_lock():
 
-    from analytics import (
-        CHART_LOCK as activity_lock
-    )
+    from analytics import CHART_LOCK as activity_lock
 
     assert activity_lock is CHART_LOCK
