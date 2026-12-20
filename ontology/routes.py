@@ -1,6 +1,12 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import (
+    APIRouter, 
+    Depends, 
+    HTTPException, 
+    Request,
+    Query
+)    
 
 from ontology.models import (
     ObjectType,
@@ -195,4 +201,56 @@ def get_relationships(
         "total_relationships": len(relationships),
         "incoming": incoming,
         "outgoing": outgoing
+    }
+
+@router.get("/search")
+def search_objects(
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=200
+    ),
+    object_type: Optional[ObjectType] = None,
+    platform: Optional[PlatformType] = None,
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=200
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0
+    ),
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        results = engine.search(
+            query=q,
+            object_type=object_type,
+            platform=platform
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    total = len(results)
+
+    page = results[offset:offset + limit]
+
+    return {
+        "query": q.strip(),
+        "total_matches": total,
+        "returned_matches": len(page),
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(page) < total,
+        "objects": page
     }

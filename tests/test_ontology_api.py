@@ -894,4 +894,470 @@ def test_graph_hidden_and_missing_indistinguishable(
 
     assert hidden_response.json() == missing_response.json()
 
+def test_search_requires_authentication(api_client):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "discord"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_search_invalid_api_key(api_client):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "discord"},
+        headers={"x-api-key": "invalid"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_search_visible_server(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "111111"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_matches"] == 1
+    assert result["returned_matches"] == 1
+    assert result["objects"][0]["external_id"] == "111111"
+
+
+def test_search_hidden_server(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "222222"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_matches"] == 0
+    assert result["objects"] == []
+
+
+def test_search_hidden_channel(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "200001"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_matches"] == 0
+
+
+def test_search_case_insensitive(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "DISCORD",
+            "object_type": "platform"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_matches"] == 1
+
+
+def test_search_no_matches(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "nonexistent-object"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_matches"] == 0
+    assert result["returned_matches"] == 0
+    assert result["has_more"] is False
+    assert result["objects"] == []
+
+def test_search_object_type_filter(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "object_type": "channel"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_matches"] == 2
+
+    assert all(
+        obj["object_type"] == "channel"
+        for obj in result["objects"]
+    )
+
+
+def test_search_platform_filter(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "platform": "discord"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_matches"] == 2
+
+
+def test_search_unsupported_platform(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "platform": "roblox"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_matches"] == 0
+
+
+def test_search_combined_filters(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "platform": "discord",
+            "object_type": "channel"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total_matches"] == 2
+
+def test_search_default_pagination(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "channel"},
+        headers=auth_headers
+    )
+
+    result = response.json()
+
+    assert response.status_code == 200
+    assert result["limit"] == 50
+    assert result["offset"] == 0
+    assert result["returned_matches"] == 2
+    assert result["has_more"] is False
+
+
+def test_search_first_page(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "limit": 1
+        },
+        headers=auth_headers
+    )
+
+    result = response.json()
+
+    assert response.status_code == 200
+    assert result["total_matches"] == 2
+    assert result["returned_matches"] == 1
+    assert result["has_more"] is True
+
+
+def test_search_second_page(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "limit": 1,
+            "offset": 1
+        },
+        headers=auth_headers
+    )
+
+    result = response.json()
+
+    assert response.status_code == 200
+    assert result["total_matches"] == 2
+    assert result["returned_matches"] == 1
+    assert result["has_more"] is False
+
+
+def test_search_pages_do_not_overlap(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    first = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "limit": 1,
+            "offset": 0
+        },
+        headers=auth_headers
+    ).json()
+
+    second = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "limit": 1,
+            "offset": 1
+        },
+        headers=auth_headers
+    ).json()
+
+    assert (
+        first["objects"][0]["object_id"]
+        !=
+        second["objects"][0]["object_id"]
+    )
+
+
+def test_search_offset_beyond_results(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "offset": 100
+        },
+        headers=auth_headers
+    )
+
+    result = response.json()
+
+    assert response.status_code == 200
+    assert result["total_matches"] == 2
+    assert result["returned_matches"] == 0
+    assert result["objects"] == []
+    assert result["has_more"] is False
+
+
+def test_search_pagination_excludes_hidden_objects(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={
+            "q": "channel",
+            "limit": 200
+        },
+        headers=auth_headers
+    )
+
+    result = response.json()
+
+    assert response.status_code == 200
+    assert result["total_matches"] == 2
+
+    assert {
+        obj["external_id"]
+        for obj in result["objects"]
+    } == {"100001", "100002"}
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"q": ""},
+        {"q": "   "},
+        {"q": "a" * 201},
+        {"q": "channel", "limit": 0},
+        {"q": "channel", "limit": 201},
+        {"q": "channel", "limit": -1},
+        {"q": "channel", "offset": -1},
+        {"q": "channel", "object_type": "invalid"},
+        {"q": "channel", "platform": "invalid"},
+        {"q": "channel", "limit": "invalid"},
+        {"q": "channel", "offset": "invalid"}
+    ]
+)
+def test_search_invalid_parameters(
+    api_client,
+    auth_headers,
+    query_engine,
+    params
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params=params,
+        headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+def test_search_empty_reporting_scope(
+    api_client,
+    auth_headers,
+    query_engine,
+    monkeypatch
+):
+
+    import api
+
+    restricted = OntologyQueryEngine(
+        db_path=query_engine.db_path,
+        allowed_guilds={111111, 222222},
+        reporting_guilds=set()
+    )
+
+    monkeypatch.setattr(
+        api.app.state,
+        "ontology_query_engine",
+        restricted
+    )
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "discord"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["total_matches"] == 0
+    assert result["objects"] == []
+
+
+def test_search_engine_unavailable(
+    api_client,
+    auth_headers,
+    monkeypatch
+):
+
+    import api
+
+    monkeypatch.setattr(
+        api.app.state,
+        "ontology_query_engine",
+        None,
+        raising=False
+    )
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "discord"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 503
+
+
+def test_search_whitespace_normalization(
+    api_client,
+    auth_headers,
+    query_engine
+):
+
+    response = api_client.get(
+        "/ontology/search",
+        params={"q": "  channel  "},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["query"] == "channel"
+    assert result["total_matches"] == 2
 
