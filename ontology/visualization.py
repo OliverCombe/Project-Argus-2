@@ -1,11 +1,7 @@
 import math
 from datetime import datetime, timezone
 from io import BytesIO
-from threading import Lock
-
-import matplotlib
-
-matplotlib.use("Agg")
+from rendering import CHART_LOCK
 
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
@@ -14,7 +10,7 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import PercentFormatter, MaxNLocator
 
 
-CHART_LOCK = Lock()
+
 
 
 QUALITY_COLORS = {

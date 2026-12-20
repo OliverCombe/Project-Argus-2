@@ -7,6 +7,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+from rendering import CHART_LOCK
+
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
@@ -88,7 +90,7 @@ def analyze_activity(timeline):
     }
 
 
-def generate_activity_chart(timeline, period):
+def _generate_activity_chart(timeline, period):
 
     timestamps = [
         datetime.fromisoformat(item["timestamp"])
@@ -174,3 +176,12 @@ def generate_activity_chart(timeline, period):
     buffer.seek(0)
 
     return buffer
+
+def generate_activity_chart(timeline, period):
+
+    with CHART_LOCK:
+
+        return _generate_activity_chart(
+            timeline,
+            period
+        )

@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 
 from matplotlib.patches import Patch, FancyBboxPatch
 
-from ontology.visualization import CHART_LOCK
+from rendering import CHART_LOCK
 
 
 OBJECT_COLORS = {

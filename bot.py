@@ -20,6 +20,12 @@ from operations import (
     get_overview
 )
 
+from rendering import (
+    RenderingService,
+    RenderingBusyError,
+    RenderingTimeoutError
+)
+
 from ontology.operations import OntologyOperations
 
 from ontology.presentation import (
@@ -121,6 +127,7 @@ class ArgusClient(discord.Client):
 activity_buffer = ActivityBuffer()
 print("Queue database:", activity_buffer.db_path)
 
+rendering_service = RenderingService()
 ontology_operations = OntologyOperations()
 
 client = ArgusClient(
@@ -442,6 +449,9 @@ async def trends(
 
     await interaction.response.defer(ephemeral=True)
 
+    chart = None
+    file = None
+
     try:
 
         data = await get(
@@ -453,7 +463,7 @@ async def trends(
 
         analysis = analyze_activity(timeline)
 
-        chart = await asyncio.to_thread(
+        chart = await rendering_service.render(
             generate_activity_chart,
             timeline,
             period
@@ -550,13 +560,34 @@ async def trends(
 
         await interaction.followup.send(
             embed=embed,
-            file=file
+            file=file,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except RenderingBusyError:
+        await interaction.followup.send(
+            "The rendering service is busy. Please try again shortly.",
+            ephemeral=True
+        )
+
+    except RenderingTimeoutError:
+        await interaction.followup.send(
+            "Chart generation exceeded its time limit.",
+            ephemeral=True
         )
 
     except httpx.HTTPError:
         await interaction.followup.send(
-            "Unable to retrieve historical trends."
+            "Unable to retrieve historical trends.",
+            ephemeral=True
         )
+
+    finally:
+        if file is not None:
+            file.close()
+        if chart is not None:
+            chart.close()
 
 
 @tasks.loop(seconds=30)
@@ -1708,7 +1739,7 @@ async def object_chart(
             period=period
         )
 
-        chart = await asyncio.to_thread(
+        chart = await rendering_service.render(
             generate_observation_chart,
             result
         )
@@ -1738,6 +1769,18 @@ async def object_chart(
         finally:
 
             file.close()
+
+    except RenderingBusyError:
+        await interaction.followup.send(
+            "The rendering service is busy. Please try again shortly.",
+            ephemeral=True
+        )
+
+    except RenderingTimeoutError:
+        await interaction.followup.send(
+            "Chart generation exceeded its time limit.",
+            ephemeral=True
+        )
 
     except httpx.HTTPStatusError as error:
 
@@ -1812,7 +1855,7 @@ async def object_graph(
             page=page
         )
 
-        chart = await asyncio.to_thread(
+        chart = await rendering_service.render(
             generate_hierarchy_chart,
             result
         )
@@ -1843,6 +1886,18 @@ async def object_graph(
         finally:
 
             file.close()
+
+    except RenderingBusyError:
+        await interaction.followup.send(
+            "The rendering service is busy. Please try again shortly.",
+            ephemeral=True
+        )
+
+    except RenderingTimeoutError:
+        await interaction.followup.send(
+            "Chart generation exceeded its time limit.",
+            ephemeral=True
+        )
 
     except httpx.HTTPStatusError as error:
 
