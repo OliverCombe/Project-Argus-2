@@ -56,7 +56,7 @@ def test_legacy(setup_backup):
     old = setup_backup / "argus_20261220_000000_123456.db"
     old.write_bytes(b"old")
     backup.backup_databases()
-    assert audit(setup_backup) == (1, 0, 1)
+    assert audit(setup_backup) == (1, 1, 0)
     assert old.read_bytes() == b"old"
 
 
@@ -87,3 +87,35 @@ def test_staged_sidecars(setup_backup, monkeypatch, suffix):
         with pytest.raises(RuntimeError, match="Unresolved transaction"):
             backup.backup_databases()
         assert not list(setup_backup.iterdir())
+
+
+@pytest.mark.parametrize("case", ["valid", "wal", "shm", "missing", "corrupt", "orphan"])
+def test_historical_pair(setup_backup, case):
+    import shutil
+
+    root = setup_backup
+    files = backup.backup_databases()
+    stamp = "20261220_023550_655697"
+    main = root / f"argus_{stamp}.db"
+    queue = root / f"argus_queue_{stamp}.db"
+    shutil.copy(files[0], main)
+    shutil.copy(files[1], queue)
+    wal = Path(str(queue) + "-wal")
+    shm = Path(str(queue) + "-shm")
+    wal.touch(mode=0o600)
+    shm.touch(mode=0o600)
+    shm.write_bytes(bytes(32768))
+    if case == "wal":
+        wal.write_bytes(b"unresolved")
+    elif case == "shm":
+        shm.write_bytes(b"unexpected")
+    elif case == "missing":
+        main.unlink()
+    elif case == "corrupt":
+        queue.write_bytes(b"invalid")
+    elif case == "orphan":
+        queue.unlink()
+        main.unlink()
+    before = {p: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    assert audit(root) == ((1, 0, 1) if case == "valid" else (1, 1, 0))
+    assert before == {p: p.read_bytes() for p in root.iterdir() if p.is_file()}

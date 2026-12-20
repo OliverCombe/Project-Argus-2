@@ -24,6 +24,26 @@ def start(service):
 
     label = SERVICES[service]
 
+    target = f"{DOMAIN}/{label}"
+    result = subprocess.run(
+        ["launchctl", "print", target],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode == 0:
+        state = next(
+            (line.strip() for line in result.stdout.splitlines()
+             if line.strip().startswith("state = ")), ""
+        )
+        if state == "state = running":
+            print("ALREADY RUNNING")
+            return 0
+        print("Already registered; requesting start.")
+        return execute("kickstart", target)
+
+    if result.returncode != 113 and "could not find service" not in result.stderr.lower():
+        print(f"Cannot inspect service (launchctl exit {result.returncode}).")
+        return 1
+
     configuration = AGENTS_DIR / f"{label}.plist"
 
     if not configuration.exists():
