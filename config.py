@@ -33,13 +33,26 @@ if not ALLOWED_GUILDS:
     )
 
 
+def _guild_number(value):
+    if type(value) is int:
+        number = value
+    elif (
+        isinstance(value, str)
+        and 1 <= len(value) <= 20
+        and value.isascii()
+        and value.isdecimal()
+        and not value.startswith("0")
+    ):
+        number = int(value)
+    else:
+        return None
+    return number if 0 < number < 2**64 else None
+
+
 def is_authorized_guild(guild_id):
+    number = _guild_number(guild_id)
+    return number is not None and number in ALLOWED_GUILDS
 
-    try:
-        return int(guild_id) in ALLOWED_GUILDS
-
-    except (ValueError, TypeError):
-        return False
 
 ACTIVITY_RETENTION_DAYS = int(
     os.getenv("ACTIVITY_RETENTION_DAYS", "90")
@@ -137,14 +150,13 @@ def is_authorized_operator(guild_id, user_id):
 
 
 def is_reporting_guild(guild_id):
+    number = _guild_number(guild_id)
+    return (
+        number is not None
+        and number in ALLOWED_GUILDS
+        and number in REPORTING_GUILDS
+    )
 
-    try:
-
-        return int(guild_id) in REPORTING_GUILDS
-
-    except (ValueError, TypeError):
-
-        return False
 
 ONTOLOGY_SYNC_INTERVAL_SECONDS = int(
     os.getenv(

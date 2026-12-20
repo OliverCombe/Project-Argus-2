@@ -301,7 +301,12 @@ def test_e2e_collection_only_channel_hidden(e2e_client):
         "/observations"
     ]
 )
+@pytest.mark.parametrize(
+    "kind,external_id", [("server", "222222"), ("channel", "200001")]
+)
 def test_e2e_hidden_object_indistinguishable(
+    kind,
+    external_id,
     e2e_client,
     suffix
 ):
@@ -312,9 +317,9 @@ def test_e2e_hidden_object_indistinguishable(
             SELECT object_id
             FROM ontology_objects
             WHERE platform = 'discord'
-            AND object_type = 'server'
-            AND external_id = '222222'
-        """).fetchone()[0]
+            AND object_type = ?
+            AND external_id = ?
+        """, (kind, external_id)).fetchone()[0]
 
     hidden_response = get(
         e2e_client,
