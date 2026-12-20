@@ -236,7 +236,9 @@ def test_database_health(api_client, auth_headers):
         "processed_batches",
         "collection_coverage",
         "maintenance_log",
-        "collection_heartbeats"
+        "collection_heartbeats",
+        "ontology_objects",
+        "ontology_relationships",
     }
 
     assert all(

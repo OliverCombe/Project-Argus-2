@@ -12,8 +12,11 @@ os.environ["ARGUS_CONTROL_GUILD_ID"] = "999999"
 os.environ["ARGUS_OPERATOR_IDS"] = "123456"
 os.environ["ARGUS_REPORTING_GUILD_IDS"] = "111111,222222"
 
+
 @pytest.fixture
 def test_db(tmp_path):
+
+    from ontology.schema import initialize_ontology
 
     path = tmp_path / "test_argus.db"
 
@@ -63,6 +66,8 @@ def test_db(tmp_path):
                 coverage_deleted INTEGER NOT NULL
             );
         """)
+
+    initialize_ontology(path)
 
     return path
 

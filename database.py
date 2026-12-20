@@ -1,6 +1,7 @@
 
 import sqlite3
 from pathlib import Path
+from ontology.schema import initialize_ontology
 
 DB_PATH = Path(__file__).resolve().parent / "argus.db"
 
@@ -76,5 +77,6 @@ with sqlite3.connect(DB_PATH) as db:
         ON collection_heartbeats(minute)
     """)
 
+initialize_ontology(DB_PATH)
 
 print("ARGUS database initialized.")

@@ -490,8 +490,10 @@ def database_health():
             "discord_activity",
             "processed_batches",
             "collection_coverage",
+            "collection_heartbeats",
             "maintenance_log",
-            "collection_heartbeats"
+            "ontology_objects",
+            "ontology_relationships",
         ]
 
         counts = {}
