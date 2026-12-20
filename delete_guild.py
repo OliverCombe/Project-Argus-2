@@ -4,6 +4,8 @@ import sqlite3
 import os
 import subprocess
 
+from ontology.lifecycle import delete_guild_ontology
+
 from contextlib import closing
 
 from config import (
@@ -39,6 +41,8 @@ def ensure_services_stopped():
 
 
 def delete_guild(guild_id):
+
+    guild_id = str(guild_id)
 
     ensure_services_stopped()
 
@@ -131,6 +135,12 @@ def delete_guild(guild_id):
                     (guild_id,)
                 ).rowcount
 
+    ontology_result = delete_guild_ontology(
+    guild_id,
+    db_path=DB_PATH
+    )
+
+    results.update(ontology_result)
     return results
 
 
