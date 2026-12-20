@@ -79,9 +79,13 @@ def graph_checks(db, issues):
         issues.add("multiple ontology parents")
 
 
-def inspect_db(path, queue=False):
+def inspect_db(path, queue=False, *, pre_ontology=False):
     issues = set()
     schema = QUEUE if queue else MAIN
+    if pre_ontology:
+        if queue:
+            raise ValueError("Legacy main schema cannot apply to the queue.")
+        schema = {k: v for k, v in MAIN.items() if not k.startswith("ontology_")}
     try:
         if path.is_symlink() or not path.is_file():
             return {"incomplete: missing or linked database"}
@@ -123,7 +127,8 @@ def inspect_db(path, queue=False):
                     OR heartbeat_count NOT BETWEEN 0 AND 60 LIMIT 1
                 """).fetchone():
                     issues.add("invalid coverage count")
-                graph_checks(db, issues)
+                if not pre_ontology:
+                    graph_checks(db, issues)
     except (sqlite3.Error, OSError) as exc:
         issues.add(f"incomplete: {type(exc).__name__}")
     return issues
