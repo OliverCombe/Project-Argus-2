@@ -4,7 +4,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-
 BASE_DIR = Path(__file__).resolve().parent
 
 load_dotenv(BASE_DIR / ".env")
@@ -12,8 +11,6 @@ load_dotenv(BASE_DIR / ".env")
 DB_PATH = BASE_DIR / "argus.db"
 
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
-
-API_KEY = os.getenv("ARGUS_API_KEY")
 
 QUEUE_DB_PATH = BASE_DIR / "argus_queue.db"
 

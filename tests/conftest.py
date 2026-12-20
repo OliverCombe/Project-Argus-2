@@ -3,7 +3,6 @@ import sqlite3
 
 import pytest
 
-os.environ["ARGUS_API_KEY"] = "argus-test-key"
 os.environ["ARGUS_INGESTION_KEY"] = "a" * 64
 os.environ["ARGUS_LOCAL_ANALYTICS_KEY"] = "b" * 64
 os.environ["ARGUS_REPORTING_KEY"] = "c" * 64

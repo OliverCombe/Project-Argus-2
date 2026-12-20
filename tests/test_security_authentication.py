@@ -21,7 +21,6 @@ def credentials():
         "ARGUS_LOCAL_ANALYTICS_KEY": "b" * 64,
         "ARGUS_REPORTING_KEY": "c" * 64,
         "ARGUS_ADMINISTRATION_KEY": "d" * 64,
-        "ARGUS_API_KEY": "legacy-test-key",
     }
 
 
@@ -119,13 +118,12 @@ def test_invalid_credentials(
 
 def test_legacy_credential_rejected(
     authenticator,
-    credentials
 ):
 
     with pytest.raises(AuthenticationError):
 
         authenticator.authenticate(
-            credentials["ARGUS_API_KEY"]
+            "e" * 64
         )
 
 

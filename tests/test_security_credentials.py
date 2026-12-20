@@ -16,7 +16,6 @@ def credentials():
         "ARGUS_LOCAL_ANALYTICS_KEY": "b" * 64,
         "ARGUS_REPORTING_KEY": "c" * 64,
         "ARGUS_ADMINISTRATION_KEY": "d" * 64,
-        "ARGUS_API_KEY": "legacy-test-key"
     }
 
 
@@ -187,3 +186,18 @@ def test_environment_changes_do_not_mutate_store(
     assert store.get_key(
         CredentialRole.INGESTION
     ) == "a" * 64
+
+
+def test_stale_legacy_key_cannot_authenticate(credentials):
+    from security.authentication import AuthenticationError, CredentialAuthenticator
+
+    retired = "e" * 64
+    credentials["ARGUS_API_KEY"] = retired
+    authenticator = CredentialAuthenticator(CredentialStore(credentials))
+    with pytest.raises(AuthenticationError):
+        authenticator.authenticate(retired)
+
+
+def test_legacy_key_alone_cannot_start():
+    with pytest.raises(CredentialConfigurationError, match="Missing credential"):
+        CredentialStore({"ARGUS_API_KEY": "e" * 64})

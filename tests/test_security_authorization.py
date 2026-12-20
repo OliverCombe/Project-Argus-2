@@ -20,7 +20,6 @@ def credentials():
         "ARGUS_LOCAL_ANALYTICS_KEY": "b" * 64,
         "ARGUS_REPORTING_KEY": "c" * 64,
         "ARGUS_ADMINISTRATION_KEY": "d" * 64,
-        "ARGUS_API_KEY": "legacy-test-key",
     }
 
 
@@ -146,14 +145,13 @@ def test_invalid_credentials(
 )
 def test_legacy_credentials_rejected(
     client,
-    credentials,
     permission
 ):
 
     response = client.get(
         f"/protected/{permission.value}",
         headers={
-            "X-API-Key": credentials["ARGUS_API_KEY"]
+            "X-API-Key": "e" * 64
         }
     )
 
