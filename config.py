@@ -148,3 +148,17 @@ def is_reporting_guild(guild_id):
     except (ValueError, TypeError):
 
         return False
+
+ONTOLOGY_SYNC_INTERVAL_SECONDS = int(
+    os.getenv(
+        "ONTOLOGY_SYNC_INTERVAL_SECONDS",
+        "300"
+    )
+)
+
+if ONTOLOGY_SYNC_INTERVAL_SECONDS < 30:
+
+    raise ValueError(
+        "Ontology synchronization interval "
+        "must be at least 30 seconds."
+    )
