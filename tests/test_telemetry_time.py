@@ -23,10 +23,19 @@ def submit(monkeypatch, api_client, ingestion_headers, test_db):
 
     monkeypatch.setattr(api, "datetime", Clock)
 
-    def post(created=CREATED_TEXT, hour=HOUR_TEXT, expected_hour=HOUR_TEXT):
+    def post(
+        created=CREATED_TEXT,
+        hour=HOUR_TEXT,
+        expected_hour=HOUR_TEXT,
+        first_hour=None
+    ):
         body = make_batch()
         body["created_at"] = created
-        body["events"][0]["hour"] = (HOUR - AGE).isoformat()
+        body["events"][0]["hour"] = (
+            first_hour
+            if first_hour is not None
+            else (HOUR - AGE).isoformat()
+        )
         body["events"].append(dict(body["events"][0], channel_id="200", hour=hour))
         response = api_client.post(
             "/discord/activity/batch", headers=ingestion_headers, json=body
@@ -87,13 +96,30 @@ def test_offsets_and_creation_order(submit):
 
 
 def test_expiration_boundary(submit):
+
     oldest = (HOUR - AGE).isoformat()
-    assert submit(created=(NOW - AGE - TICK).isoformat()) == 410
-    assert submit(hour=(HOUR - AGE - timedelta(hours=1)).isoformat()) == 410
-    assert (
-        submit(created=(NOW - AGE).isoformat(), hour=oldest, expected_hour=oldest)
-        == 200
-    )
+
+    expired = (
+        HOUR - AGE - timedelta(hours=1)
+    ).isoformat()
+
+    # Batch creation timestamp exceeds retention.
+    assert submit(
+        created=(NOW - AGE - TICK).isoformat()
+    ) == 410
+
+    # Both activity records have expired.
+    assert submit(
+        hour=expired,
+        first_hour=expired
+    ) == 410
+
+    # Both records are exactly at the permitted boundary.
+    assert submit(
+        created=(NOW - AGE).isoformat(),
+        hour=oldest,
+        expected_hour=oldest
+    ) == 200
 
 
 def test_clock_skew_boundary(submit):

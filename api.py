@@ -459,19 +459,14 @@ def record_activity_batch(batch: ActivityBatch):
     )
 
     records = []
+    eligible = []
+    expired_messages = 0
 
     for event in batch.events:
 
         authorize_guild(event.guild_id)
 
         hour = event.hour
-
-        if hour < oldest_hour:
-
-            raise HTTPException(
-                status_code=410,
-                detail="Event has expired."
-            )
 
         if hour > current_hour:
 
@@ -493,11 +488,28 @@ def record_activity_batch(batch: ActivityBatch):
             event.message_count
         ))
 
+        if hour < oldest_hour:
+            expired_messages += event.message_count
+        else:
+            eligible.append(records[-1])
+
+    # Keep the original receipt identity even as the retention cutoff moves.
+    if not eligible:
+        raise HTTPException(status_code=410, detail="Event has expired.")
+
     canonical = json.dumps(
         [created_at.isoformat(), sorted(records)], separators=(",", ":")
     )
     digest = hashlib.sha256(canonical.encode()).hexdigest()
     batch_id = str(batch.batch_id)
+    expired = len(records) - len(eligible)
+    skipped = {}
+    if expired:
+        skipped = {
+            "expired_records": expired,
+            "expired_messages": expired_messages,
+        }
+    records = eligible
 
     with sqlite3.connect(DB_PATH, timeout=30) as db:
         # Serialize the legacy schema upgrade and ID claim with the activity writes.
@@ -543,6 +555,7 @@ def record_activity_batch(batch: ActivityBatch):
 
     return {
         "status": "recorded",
+        **skipped,
         "records": len(records),
         "messages": sum(
             record[3] for record in records
