@@ -1361,3 +1361,613 @@ def test_search_whitespace_normalization(
     assert result["query"] == "channel"
     assert result["total_matches"] == 2
 
+@pytest.fixture
+def observation_resolver(
+    query_engine,
+    monkeypatch
+):
+
+    import api
+
+    from ontology.resolver import ObservationResolver
+
+    resolver = ObservationResolver(
+        db_path=query_engine.db_path,
+        allowed_guilds={111111, 222222},
+        reporting_guilds={111111}
+    )
+
+    monkeypatch.setattr(
+        api.app.state,
+        "ontology_observation_resolver",
+        resolver,
+        raising=False
+    )
+
+    return resolver
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "observation-types",
+        "observations"
+    ]
+)
+def test_observations_require_authentication(
+    api_client,
+    query_engine,
+    observation_resolver,
+    endpoint
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/{endpoint}"
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "observation-types",
+        "observations"
+    ]
+)
+def test_observations_hidden_server(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    endpoint
+):
+
+    server = find(
+        query_engine, "server", "222222"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "observation-types",
+        "observations"
+    ]
+)
+def test_observations_hidden_channel(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    endpoint
+):
+
+    channel = find(
+        query_engine, "channel", "200001"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "observation-types",
+        "observations"
+    ]
+)
+def test_observations_missing_object(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    endpoint
+):
+
+    response = api_client.get(
+        f"/ontology/objects/nonexistent/{endpoint}",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+@pytest.mark.parametrize(
+    "object_type,external_id,expected",
+    [
+        (
+            "server",
+            "111111",
+            ["message_count", "collection_coverage"]
+        ),
+        (
+            "channel",
+            "100001",
+            ["message_count"]
+        ),
+        (
+            "platform",
+            "discord",
+            []
+        ),
+        (
+            "data_source",
+            "discord_activity_collector",
+            []
+        )
+    ]
+)
+def test_available_observation_types(
+    api_client,
+    auth_headers,
+    query_engine,
+    object_type,
+    external_id,
+    expected
+):
+
+    obj = find(
+        query_engine,
+        object_type,
+        external_id
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{obj.object_id}/observation-types",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["object_id"] == obj.object_id
+
+    assert result["observation_types"] == expected
+
+    if expected:
+
+        assert result["supported_periods"] == [
+            "24h", "7d", "30d"
+        ]
+
+        assert result["interval"] == "1h"
+
+    else:
+
+        assert result["supported_periods"] == []
+        assert result["interval"] is None
+
+@pytest.mark.parametrize(
+    "period,expected_hours",
+    [
+        ("24h", 24),
+        ("7d", 168),
+        ("30d", 720)
+    ]
+)
+def test_server_activity_series(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    period,
+    expected_hours
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        params={
+            "observation_type": "message_count",
+            "period": period
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["object_id"] == server.object_id
+    assert result["observation_type"] == "message_count"
+    assert result["unit"] == "messages"
+    assert result["period"] == period
+    assert result["interval"] == "1h"
+
+    assert len(result["observations"]) == expected_hours
+
+
+def test_channel_activity_series(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver
+):
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{channel.object_id}/observations",
+        params={"period": "24h"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["object_id"] == channel.object_id
+    assert result["observation_type"] == "message_count"
+    assert len(result["observations"]) == 24
+
+
+def test_server_coverage_series(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        params={
+            "observation_type": "collection_coverage",
+            "period": "24h"
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["observation_type"] == "collection_coverage"
+    assert result["unit"] == "ratio"
+    assert len(result["observations"]) == 24
+
+    assert all(
+        0 <= item["value"] <= 1
+        for item in result["observations"]
+    )
+
+
+def test_default_observation_parameters(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["period"] == "7d"
+    assert result["observation_type"] == "message_count"
+    assert len(result["observations"]) == 168
+
+def test_observation_values_and_quality(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver
+):
+
+    from datetime import datetime, timezone, timedelta
+
+    hour = datetime.now(timezone.utc).replace(
+        minute=0,
+        second=0,
+        microsecond=0
+    ) - timedelta(hours=2)
+
+    timestamp = hour.isoformat()
+
+    with sqlite3.connect(query_engine.db_path) as db:
+
+        db.execute("""
+            INSERT INTO discord_activity (
+                guild_id,
+                channel_id,
+                hour,
+                message_count
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            "111111",
+            "100001",
+            timestamp,
+            125
+        ))
+
+        db.execute("""
+            INSERT INTO collection_coverage (
+                guild_id,
+                hour,
+                heartbeat_count
+            )
+            VALUES (?, ?, ?)
+        """, (
+            "111111",
+            timestamp,
+            60
+        ))
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        params={"period": "24h"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    observations = response.json()["observations"]
+
+    observation = next(
+        item
+        for item in observations
+        if datetime.fromisoformat(
+            item["timestamp"].replace("Z", "+00:00")
+        ) == hour
+    )
+
+    assert observation["value"] == 125
+    assert observation["coverage"] == 1.0
+    assert observation["quality"] == "reliable"
+
+
+def test_unknown_activity_preserves_null_values(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        params={"period": "24h"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    observations = response.json()["observations"]
+
+    assert all(
+        item["value"] is None
+        and item["quality"] == "unknown"
+        and item["coverage"] == 0
+        for item in observations
+    )
+
+@pytest.mark.parametrize(
+    "object_type,external_id,observation_type",
+    [
+        (
+            "channel",
+            "100001",
+            "collection_coverage"
+        ),
+        (
+            "platform",
+            "discord",
+            "message_count"
+        ),
+        (
+            "data_source",
+            "discord_activity_collector",
+            "message_count"
+        )
+    ]
+)
+def test_unsupported_observations(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    object_type,
+    external_id,
+    observation_type
+):
+
+    obj = find(
+        query_engine,
+        object_type,
+        external_id
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{obj.object_id}/observations",
+        params={
+            "observation_type": observation_type
+        },
+        headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"period": "1h"},
+        {"period": "90d"},
+        {"period": "invalid"},
+        {"observation_type": "invalid"}
+    ]
+)
+def test_invalid_observation_parameters(
+    api_client,
+    auth_headers,
+    query_engine,
+    observation_resolver,
+    params
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        params=params,
+        headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+def test_observation_resolver_unavailable(
+    api_client,
+    auth_headers,
+    query_engine,
+    monkeypatch
+):
+
+    import api
+
+    monkeypatch.setattr(
+        api.app.state,
+        "ontology_observation_resolver",
+        None,
+        raising=False
+    )
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 503
+
+
+def test_observation_resolver_independent_authorization(
+    api_client,
+    auth_headers,
+    query_engine,
+    monkeypatch
+):
+
+    import api
+
+    from ontology.resolver import ObservationResolver
+
+    restricted = ObservationResolver(
+        db_path=query_engine.db_path,
+        allowed_guilds={111111, 222222},
+        reporting_guilds=set()
+    )
+
+    monkeypatch.setattr(
+        api.app.state,
+        "ontology_observation_resolver",
+        restricted,
+        raising=False
+    )
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    response = api_client.get(
+        f"/ontology/objects/{server.object_id}/observations",
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
+
+@pytest.mark.asyncio
+async def test_lifespan_creates_observation_resolver(
+    test_db,
+    monkeypatch
+):
+
+    import asyncio
+    import api
+
+    from ontology.resolver import ObservationResolver
+
+    async def idle_maintenance():
+
+        await asyncio.Event().wait()
+
+    async def idle_synchronization(self):
+
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(
+        api,
+        "DB_PATH",
+        test_db
+    )
+
+    monkeypatch.setattr(
+        api,
+        "maintenance_loop",
+        idle_maintenance
+    )
+
+    monkeypatch.setattr(
+        api.OntologyService,
+        "run",
+        idle_synchronization
+    )
+
+    async with api.lifespan(api.app):
+
+        resolver = (
+            api.app.state.ontology_observation_resolver
+        )
+
+        assert isinstance(
+            resolver,
+            ObservationResolver
+        )
+
+        assert resolver.db_path == test_db
+

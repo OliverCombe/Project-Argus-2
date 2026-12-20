@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Literal
 
 from fastapi import (
     APIRouter, 
@@ -17,12 +17,34 @@ from ontology.models import (
 
 from ontology.query import OntologyQueryEngine
 
+from ontology.resolver import ObservationResolver
+
+from ontology.observations import (
+    ObservationType,
+    ObservationSeries
+)
 
 router = APIRouter(
     prefix="/ontology",
     tags=["Ontology"]
 )
 
+def get_observation_resolver(request: Request):
+
+    resolver = getattr(
+        request.app.state,
+        "ontology_observation_resolver",
+        None
+    )
+
+    if resolver is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Observation resolver is unavailable."
+        )
+
+    return resolver
 
 def get_query_engine(request: Request):
 
@@ -254,3 +276,119 @@ def search_objects(
         "has_more": offset + len(page) < total,
         "objects": page
     }
+
+@router.get("/objects/{object_id}/observation-types")
+def get_observation_types(
+    object_id: str,
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    )
+):
+
+    try:
+
+        obj = engine.get_object(object_id)
+
+    except LookupError:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    observation_types = []
+
+    if obj.object_type == ObjectType.SERVER:
+
+        observation_types = [
+            ObservationType.MESSAGE_COUNT,
+            ObservationType.COLLECTION_COVERAGE
+        ]
+
+    elif obj.object_type == ObjectType.CHANNEL:
+
+        observation_types = [
+            ObservationType.MESSAGE_COUNT
+        ]
+
+    return {
+        "object_id": object_id,
+        "observation_types": observation_types,
+        "supported_periods": (
+            ["24h", "7d", "30d"]
+            if observation_types else []
+        ),
+        "interval": "1h" if observation_types else None
+    }
+
+@router.get(
+    "/objects/{object_id}/observations",
+    response_model=ObservationSeries
+)
+def get_observations(
+    object_id: str,
+    observation_type: ObservationType = (
+        ObservationType.MESSAGE_COUNT
+    ),
+    period: Literal["24h", "7d", "30d"] = "7d",
+    engine: OntologyQueryEngine = Depends(
+        get_query_engine
+    ),
+    resolver: ObservationResolver = Depends(
+        get_observation_resolver
+    )
+):
+
+    try:
+
+        obj = engine.get_object(object_id)
+
+        if obj.object_type not in {
+            ObjectType.SERVER,
+            ObjectType.CHANNEL
+        }:
+
+            raise ValueError(
+                "This object does not support observations."
+            )
+
+        if observation_type == ObservationType.MESSAGE_COUNT:
+
+            return resolver.get_activity(
+                object_id=object_id,
+                period=period
+            )
+
+        if observation_type == ObservationType.COLLECTION_COVERAGE:
+
+            if obj.object_type != ObjectType.SERVER:
+
+                raise ValueError(
+                    "Collection coverage is only available "
+                    "for server objects."
+                )
+
+            return resolver.get_coverage(
+                object_id=object_id,
+                period=period
+            )
+
+        raise ValueError(
+            "Unsupported observation type."
+        )
+
+    except (LookupError, PermissionError):
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ontology object not found."
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ontology.service import OntologyService
 from ontology.query import OntologyQueryEngine
 from ontology.routes import router as ontology_router
+from ontology.resolver import ObservationResolver
 from config import (
     DB_PATH,
     API_KEY,
@@ -65,6 +66,10 @@ async def lifespan(app: FastAPI):
     app.state.ontology_service = ontology_service
 
     app.state.ontology_query_engine = OntologyQueryEngine(
+    db_path=DB_PATH
+    )
+    
+    app.state.ontology_observation_resolver = ObservationResolver(
     db_path=DB_PATH
     )
 
