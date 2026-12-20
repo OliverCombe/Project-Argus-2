@@ -339,3 +339,46 @@ def test_repeated_chart_generation(result):
             assert len(chart.getvalue()) > 1000
 
     assert set(plt.get_fignums()) == existing
+
+def test_permanent_quality_legend(
+    result,
+    monkeypatch
+):
+
+    from matplotlib.figure import Figure
+
+    original_legend = Figure.legend
+
+    captured_labels = []
+
+    def capture_legend(self, *args, **kwargs):
+
+        captured_labels.extend(
+            handle.get_label()
+            for handle in kwargs["handles"]
+        )
+
+        return original_legend(
+            self,
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        Figure,
+        "legend",
+        capture_legend
+    )
+
+    result["series"]["observations"] = []
+
+    with generate_observation_chart(result):
+
+        pass
+
+    assert captured_labels == [
+        "Reliable",
+        "Partial",
+        "Insufficient",
+        "Unknown"
+    ]

@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.patches import Patch
 
 from matplotlib.ticker import PercentFormatter
 
@@ -255,13 +256,7 @@ def generate_observation_chart(result):
 
                 plotted = True
 
-            if plotted:
-
-                activity_axis.legend(
-                    loc="upper right"
-                )
-
-            else:
+            if not plotted:
 
                 activity_axis.text(
                     0.5,
@@ -383,8 +378,27 @@ def generate_observation_chart(result):
                 fontsize=8
             )
 
+            legend_handles = [
+                Patch(
+                    facecolor=QUALITY_COLORS[quality],
+                    label=QUALITY_LABELS[quality]
+                )
+                for quality in QUALITY_COLORS
+            ]
+
+            fig.legend(
+                handles=legend_handles,
+                title="Collection Quality",
+                loc="lower center",
+                bbox_to_anchor=(0.5, 0.045),
+                ncol=4,
+                frameon=True,
+                fontsize=9,
+                title_fontsize=9
+            )
+
             fig.tight_layout(
-                rect=[0, 0.045, 1, 0.95]
+                rect=[0, 0.15, 1, 0.95]
             )
 
             buffer = BytesIO()
