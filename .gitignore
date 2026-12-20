@@ -7,4 +7,22 @@ __pycache__/
 .coverage
 htmlcov/
 coverage.xml
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# SQLite transaction and shared memory files
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
+# Database backups
 backups/
