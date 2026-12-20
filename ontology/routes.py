@@ -1,27 +1,40 @@
 from typing import Optional, Literal
 
 from fastapi import (
-    APIRouter, 
-    Depends, 
-    HTTPException, 
+    APIRouter,
+    Depends,
+    HTTPException,
     Request,
     Query
-)    
+)
 
 from ontology.models import (
     ObjectType,
-    PlatformType,
-    OntologyObject,
-    OntologyRelationship
+    PlatformType
 )
 
 from ontology.query import OntologyQueryEngine
-
 from ontology.resolver import ObservationResolver
 
 from ontology.observations import (
     ObservationType,
     ObservationSeries
+)
+
+from ontology.schemas import (
+    PublicOntologyObject,
+    ObjectListResponse,
+    ChildrenResponse,
+    ParentResponse,
+    DescendantsResponse,
+    RelationshipsResponse,
+    SearchResponse
+)
+
+from ontology.serialization import (
+    serialize_object,
+    serialize_objects,
+    serialize_relationships
 )
 
 router = APIRouter(
@@ -64,7 +77,10 @@ def get_query_engine(request: Request):
     return engine
 
 
-@router.get("/objects")
+@router.get(
+    "/objects",
+    response_model=ObjectListResponse
+)
 def list_objects(
     object_type: Optional[ObjectType] = None,
     platform: Optional[PlatformType] = None,
@@ -80,13 +96,13 @@ def list_objects(
 
     return {
         "total_objects": len(objects),
-        "objects": objects
+        "objects": serialize_objects(objects)
     }
 
 
 @router.get(
     "/objects/{object_id}",
-    response_model=OntologyObject
+    response_model=PublicOntologyObject
 )
 def get_object(
     object_id: str,
@@ -97,7 +113,9 @@ def get_object(
 
     try:
 
-        return engine.get_object(object_id)
+        return serialize_object(
+    engine.get_object(object_id)
+        )
 
     except LookupError:
 
@@ -106,7 +124,10 @@ def get_object(
             detail="Ontology object not found."
         )
 
-@router.get("/objects/{object_id}/children")
+@router.get(
+    "/objects/{object_id}/children",
+    response_model=ChildrenResponse
+)
 def get_children(
     object_id: str,
     engine: OntologyQueryEngine = Depends(
@@ -128,11 +149,14 @@ def get_children(
     return {
         "object_id": object_id,
         "total_children": len(children),
-        "children": children
+        "children": serialize_objects(children)
     }
 
 
-@router.get("/objects/{object_id}/parent")
+@router.get(
+    "/objects/{object_id}/parent",
+    response_model=ParentResponse
+)
 def get_parent(
     object_id: str,
     engine: OntologyQueryEngine = Depends(
@@ -153,11 +177,18 @@ def get_parent(
 
     return {
         "object_id": object_id,
-        "parent": parent
+        "parent": (
+            serialize_object(parent)
+            if parent is not None
+            else None
+        )
     }
 
 
-@router.get("/objects/{object_id}/descendants")
+@router.get(
+    "/objects/{object_id}/descendants",
+    response_model=DescendantsResponse
+)
 def get_descendants(
     object_id: str,
     engine: OntologyQueryEngine = Depends(
@@ -181,11 +212,14 @@ def get_descendants(
     return {
         "object_id": object_id,
         "total_descendants": len(descendants),
-        "descendants": descendants
+        "descendants": serialize_objects(descendants)
     }
 
 
-@router.get("/objects/{object_id}/relationships")
+@router.get(
+    "/objects/{object_id}/relationships",
+    response_model=RelationshipsResponse
+)
 def get_relationships(
     object_id: str,
     engine: OntologyQueryEngine = Depends(
@@ -221,11 +255,14 @@ def get_relationships(
     return {
         "object_id": object_id,
         "total_relationships": len(relationships),
-        "incoming": incoming,
-        "outgoing": outgoing
+        "incoming": serialize_relationships(incoming),
+        "outgoing": serialize_relationships(outgoing)
     }
 
-@router.get("/search")
+@router.get(
+    "/search",
+    response_model=SearchResponse
+)
 def search_objects(
     q: str = Query(
         ...,
@@ -274,7 +311,7 @@ def search_objects(
         "limit": limit,
         "offset": offset,
         "has_more": offset + len(page) < total,
-        "objects": page
+        "objects": serialize_objects(page)
     }
 
 @router.get("/objects/{object_id}/observation-types")
@@ -391,4 +428,18 @@ def get_observations(
             detail=str(error)
         )
 
+from ontology.schemas import (
+    PublicOntologyObject,
+    ObjectListResponse,
+    ChildrenResponse,
+    ParentResponse,
+    DescendantsResponse,
+    RelationshipsResponse,
+    SearchResponse
+)
 
+from ontology.serialization import (
+    serialize_object,
+    serialize_objects,
+    serialize_relationships
+)

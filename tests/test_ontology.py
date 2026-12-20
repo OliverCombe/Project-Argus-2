@@ -202,3 +202,4 @@ def test_schema_initialization_is_idempotent(repository):
     initialize_ontology(repository.db_path)
 
     assert len(repository.list_objects()) == 1
+

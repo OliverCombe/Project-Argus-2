@@ -1971,3 +1971,99 @@ async def test_lifespan_creates_observation_resolver(
 
         assert resolver.db_path == test_db
 
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "list",
+        "object",
+        "children",
+        "parent",
+        "descendants",
+        "search"
+    ]
+)
+def test_api_private_metadata_not_exposed(
+    api_client,
+    auth_headers,
+    query_engine,
+    endpoint
+):
+
+    server = find(
+        query_engine, "server", "111111"
+    )
+
+    platform = find(
+        query_engine, "platform", "discord"
+    )
+
+    channel = find(
+        query_engine, "channel", "100001"
+    )
+
+    server.properties["internal_secret"] = (
+        "synthetic-private-value"
+    )
+
+    query_engine.repository.upsert_object(server)
+
+    paths = {
+        "list": "/ontology/objects",
+        "object": (
+            f"/ontology/objects/{server.object_id}"
+        ),
+        "children": (
+            f"/ontology/objects/{platform.object_id}/children"
+        ),
+        "parent": (
+            f"/ontology/objects/{channel.object_id}/parent"
+        ),
+        "descendants": (
+            f"/ontology/objects/{platform.object_id}/descendants"
+        ),
+        "search": "/ontology/search?q=111111"
+    }
+
+    response = api_client.get(
+        paths[endpoint],
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    assert "internal_secret" not in response.text
+
+    assert "synthetic-private-value" not in response.text
+
+    result = response.json()
+
+    if endpoint == "object":
+
+        objects = [result]
+
+    elif endpoint == "parent":
+
+        objects = [result["parent"]]
+
+    elif endpoint == "children":
+
+        objects = result["children"]
+
+    elif endpoint == "descendants":
+
+        objects = result["descendants"]
+
+    else:
+
+        objects = result["objects"]
+
+    returned_server = next(
+        obj
+        for obj in objects
+        if obj["object_id"] == server.object_id
+    )
+
+    assert returned_server["properties"] == {
+        "collection_enabled": True,
+        "reporting_enabled": True
+    }
