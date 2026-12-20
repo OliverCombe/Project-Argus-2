@@ -727,3 +727,308 @@ async def test_autocomplete_invalid_query(
 
     assert choices == []
 
+@pytest.fixture
+def trends_interaction(interaction):
+
+    interaction.guild_id = 111111
+
+    interaction.guild.id = 111111
+
+    return interaction
+
+
+@pytest.fixture
+def synthetic_trends(monkeypatch):
+
+    timeline = [
+        {
+            "timestamp": "2026-01-01T00:00:00+00:00",
+            "messages": 100,
+            "heartbeats": 60,
+            "coverage": 1.0,
+            "quality": "reliable"
+        }
+    ]
+
+    api = AsyncMock(
+        return_value={
+            "timeline": timeline
+        }
+    )
+
+    monkeypatch.setattr(
+        bot,
+        "get",
+        api
+    )
+
+    analysis = {
+        "total": 100,
+        "reliable_total": 100,
+        "mean": 100.0,
+        "median": 100.0,
+        "standard_deviation": 0.0,
+        "peak_messages": 100,
+        "peak_time": "2026-01-01T00:00:00+00:00",
+        "reliable_hours": 1,
+        "total_hours": 1,
+        "reliable_percentage": 100.0,
+        "quality_counts": {
+            "reliable": 1,
+            "partial": 0,
+            "insufficient": 0,
+            "unknown": 0
+        }
+    }
+
+    analyzer = Mock(
+        return_value=analysis
+    )
+
+    monkeypatch.setattr(
+        bot,
+        "analyze_activity",
+        analyzer
+    )
+
+    return SimpleNamespace(
+        timeline=timeline,
+        api=api,
+        analyzer=analyzer
+    )
+
+
+async def test_trends_success(
+    trends_interaction,
+    synthetic_trends,
+    rendering
+):
+
+    buffer = BytesIO(b"synthetic-image")
+
+    rendering.render.return_value = buffer
+
+    await execute_command(
+        "trends",
+        trends_interaction,
+        period="7d"
+    )
+
+    synthetic_trends.api.assert_awaited_once_with(
+        "/discord/trends/111111?period=7d"
+    )
+
+    synthetic_trends.analyzer.assert_called_once_with(
+        synthetic_trends.timeline
+    )
+
+    rendering.render.assert_awaited_once_with(
+        bot.generate_activity_chart,
+        synthetic_trends.timeline,
+        "7d"
+    )
+
+    trends_interaction.followup.send.assert_awaited_once()
+
+    response = (
+        trends_interaction.followup.send
+        .call_args.kwargs
+    )
+
+    assert response["file"].filename == (
+        "argus_trends.png"
+    )
+
+    assert buffer.closed
+
+
+@pytest.mark.parametrize(
+    "error_type",
+    [
+        bot.RenderingBusyError,
+        bot.RenderingTimeoutError
+    ]
+)
+async def test_trends_rendering_failure(
+    trends_interaction,
+    synthetic_trends,
+    rendering,
+    error_type
+):
+
+    rendering.render.side_effect = error_type(
+        "Synthetic rendering failure"
+    )
+
+    await execute_command(
+        "trends",
+        trends_interaction
+    )
+
+    assert_ephemeral_response(
+        trends_interaction
+    )
+
+
+async def test_trends_api_failure(
+    trends_interaction,
+    synthetic_trends,
+    rendering
+):
+
+    synthetic_trends.api.side_effect = (
+        httpx.ConnectError(
+            "Synthetic connection failure"
+        )
+    )
+
+    await execute_command(
+        "trends",
+        trends_interaction
+    )
+
+    rendering.render.assert_not_called()
+
+    trends_interaction.followup.send.assert_awaited_once()
+
+
+async def test_trends_permission_denial(
+    trends_interaction,
+    synthetic_trends,
+    rendering
+):
+
+    trends_interaction.permissions.manage_guild = False
+
+    await execute_command(
+        "trends",
+        trends_interaction
+    )
+
+    synthetic_trends.api.assert_not_called()
+
+    rendering.render.assert_not_called()
+
+    trends_interaction.response.send_message.assert_awaited_once()
+
+
+async def test_trends_delivery_failure_cleanup(
+    trends_interaction,
+    synthetic_trends,
+    rendering
+):
+
+    buffer = BytesIO(b"synthetic-image")
+
+    rendering.render.return_value = buffer
+
+    trends_interaction.followup.send.side_effect = (
+        RuntimeError(
+            "Synthetic delivery failure"
+        )
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Synthetic delivery failure"
+    ):
+
+        await execute_command(
+            "trends",
+            trends_interaction
+        )
+
+    assert buffer.closed
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "operational",
+        "initializing",
+        "degraded"
+    ]
+)
+async def test_ontology_health_response(
+    interaction,
+    monkeypatch,
+    status
+):
+
+    result = {
+        "status": status,
+        "running": False,
+        "interval_seconds": 300,
+        "successful_runs": 5,
+        "failed_runs": 0,
+        "last_attempt": None,
+        "last_success": None,
+        "last_error": None,
+        "last_result": {
+            "servers_synchronized": 2,
+            "channels_synchronized": 10,
+            "data_sources_synchronized": 1,
+            "servers_removed": 0,
+            "channels_removed": 0,
+            "relationships_removed": 0
+        }
+    }
+
+    api = AsyncMock(
+        return_value=result
+    )
+
+    monkeypatch.setattr(
+        bot,
+        "get",
+        api
+    )
+
+    await execute_command(
+        "ontology_health",
+        interaction
+    )
+
+    api.assert_awaited_once_with(
+        "/system/ontology"
+    )
+
+    assert_ephemeral_response(interaction)
+
+    embed = (
+        interaction.followup.send
+        .call_args.kwargs["embed"]
+    )
+
+    fields = {
+        field.name: field.value
+        for field in embed.fields
+    }
+
+    assert fields["Service Status"] == (
+        status.upper()
+    )
+
+
+async def test_ontology_health_api_failure(
+    interaction,
+    monkeypatch
+):
+
+    api = AsyncMock(
+        side_effect=httpx.ConnectError(
+            "Synthetic connection failure"
+        )
+    )
+
+    monkeypatch.setattr(
+        bot,
+        "get",
+        api
+    )
+
+    await execute_command(
+        "ontology_health",
+        interaction
+    )
+
+    assert_ephemeral_response(interaction)
