@@ -5,11 +5,14 @@ from analytics import (
     generate_activity_chart
 )
 from config import (
+    ALLOWED_GUILDS,
     CONTROL_GUILD_ID,
     REPORTING_GUILDS,
+    is_authorized_guild,
     is_authorized_operator,
     is_reporting_guild
 )
+
 from operations import (
     get_server_activity,
     get_server_trends,
