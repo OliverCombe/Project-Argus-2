@@ -2,11 +2,9 @@ from io import BytesIO
 from textwrap import shorten
 
 import matplotlib.pyplot as plt
-
-from matplotlib.patches import Patch, FancyBboxPatch
+from matplotlib.patches import FancyBboxPatch, Patch
 
 from rendering import CHART_LOCK
-
 
 OBJECT_COLORS = {
     "platform": "#8E44AD",

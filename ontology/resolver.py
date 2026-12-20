@@ -1,30 +1,22 @@
 import sqlite3
-
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from config import (
-    DB_PATH,
     ALLOWED_GUILDS,
-    REPORTING_GUILDS,
+    DB_PATH,
+    PARTIAL_COVERAGE_THRESHOLD,
     RELIABLE_COVERAGE_THRESHOLD,
-    PARTIAL_COVERAGE_THRESHOLD
+    REPORTING_GUILDS,
 )
-
-from ontology.models import (
-    ObjectType,
-    PlatformType
-)
-
+from ontology.models import ObjectType, PlatformType
 from ontology.observations import (
     Observation,
+    ObservationQuality,
     ObservationSeries,
     ObservationType,
-    ObservationQuality
 )
-
 from ontology.repository import OntologyRepository
-
 
 PERIOD_HOURS = {
     "24h": 24,

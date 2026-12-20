@@ -1,8 +1,7 @@
 
-import sqlite3
 import random
+import sqlite3
 from datetime import datetime, timedelta
-
 
 # imports sample data for test - flush before implementing in a real server 
 

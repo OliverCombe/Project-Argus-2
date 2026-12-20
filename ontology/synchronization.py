@@ -1,23 +1,11 @@
 import sqlite3
-
 from contextlib import closing
 
-from config import (
-    DB_PATH,
-    ALLOWED_GUILDS,
-    REPORTING_GUILDS
-)
-
-from ontology.models import (
-    OntologyObject,
-    ObjectType,
-    PlatformType,
-    RelationshipType
-)
-
+from config import ALLOWED_GUILDS, DB_PATH, REPORTING_GUILDS
+from ontology.lifecycle import delete_guild_ontology
+from ontology.models import ObjectType, OntologyObject, PlatformType, RelationshipType
 from ontology.repository import OntologyRepository
 
-from ontology.lifecycle import delete_guild_ontology
 
 class OntologySynchronizer:
 

@@ -2,11 +2,7 @@ from typing import Optional
 from urllib.parse import quote, urlencode
 
 from api_client import get
-
-from ontology.pagination import (
-    DEFAULT_PAGE_SIZE,
-    MAX_PAGE_SIZE
-)
+from ontology.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 
 
 class OntologyClient:

@@ -1,14 +1,5 @@
-from config import (
-    DB_PATH,
-    ALLOWED_GUILDS,
-    REPORTING_GUILDS
-)
-
-from ontology.models import (
-    ObjectType,
-    PlatformType
-)
-
+from config import ALLOWED_GUILDS, DB_PATH, REPORTING_GUILDS
+from ontology.models import ObjectType, PlatformType
 from ontology.repository import OntologyRepository
 
 

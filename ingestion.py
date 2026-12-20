@@ -1,17 +1,15 @@
 import asyncio
 import json
 import sqlite3
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import httpx
 
-from config import (
-    QUEUE_DB_PATH,
-    MAX_BATCH_AGE_DAYS
-)
-
 from api_client import post
+from config import MAX_BATCH_AGE_DAYS, QUEUE_DB_PATH
+
+
 class ActivityBuffer:
 
     def __init__(self):

@@ -2,7 +2,6 @@ import json
 
 from ingestion import ActivityBuffer
 
-
 if __name__ == "__main__":
 
     buffer = ActivityBuffer()

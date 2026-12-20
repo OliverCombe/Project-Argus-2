@@ -1,18 +1,12 @@
 import argparse
 import json
-import sqlite3
 import os
+import sqlite3
 import subprocess
-
-from ontology.lifecycle import delete_guild_ontology
-
 from contextlib import closing
 
-from config import (
-    DB_PATH,
-    QUEUE_DB_PATH,
-    is_authorized_guild
-)
+from config import DB_PATH, QUEUE_DB_PATH, is_authorized_guild
+from ontology.lifecycle import delete_guild_ontology
 
 
 def ensure_services_stopped():

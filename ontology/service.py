@@ -1,17 +1,9 @@
 import asyncio
 import logging
-
 from datetime import datetime, timezone
 
-from config import (
-    DB_PATH,
-    ONTOLOGY_SYNC_INTERVAL_SECONDS
-)
-
-from ontology.synchronization import (
-    OntologySynchronizer
-)
-
+from config import DB_PATH, ONTOLOGY_SYNC_INTERVAL_SECONDS
+from ontology.synchronization import OntologySynchronizer
 
 logger = logging.getLogger(__name__)
 

@@ -3,11 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from ontology.models import (
-    ObjectType,
-    PlatformType,
-    RelationshipType
-)
+from ontology.models import ObjectType, PlatformType, RelationshipType
 
 
 class PublicOntologyObject(BaseModel):

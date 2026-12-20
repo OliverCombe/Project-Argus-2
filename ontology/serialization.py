@@ -1,12 +1,5 @@
-from ontology.models import (
-    ObjectType,
-    PlatformType
-)
-
-from ontology.schemas import (
-    PublicOntologyObject,
-    PublicOntologyRelationship
-)
+from ontology.models import ObjectType, PlatformType
+from ontology.schemas import PublicOntologyObject, PublicOntologyRelationship
 
 
 def serialize_properties(obj, engine=None):

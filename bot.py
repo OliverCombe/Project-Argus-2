@@ -1,61 +1,43 @@
 import asyncio
+import os
 
-from analytics import (
-    analyze_activity,
-    generate_activity_chart
-)
+import discord
+import httpx
+from discord import app_commands
+from discord.ext import tasks
+from dotenv import load_dotenv
+
+from analytics import analyze_activity, generate_activity_chart
+from api_client import get, post
 from config import (
     ALLOWED_GUILDS,
     CONTROL_GUILD_ID,
     REPORTING_GUILDS,
     is_authorized_guild,
     is_authorized_operator,
-    is_reporting_guild
+    is_reporting_guild,
 )
-
-from operations import (
-    get_server_activity,
-    get_server_trends,
-    get_server_coverage,
-    get_overview
-)
-
-from rendering import (
-    RenderingService,
-    RenderingBusyError,
-    RenderingTimeoutError
-)
-
-from ontology.operations import OntologyOperations
-
-from ontology.presentation import (
-    build_overview_embed,
-    build_search_embed,
-    build_object_embed,
-    build_object_choices,
-    build_graph_embed,
-    build_parent_embed,
-    build_observation_types_embed,
-    build_observations_embed
-)
-
-from ontology.visualization import (
-    generate_observation_chart
-)
-
-from ontology.graph_visualization import (
-    generate_hierarchy_chart
-)
-
-import asyncio
-import discord
-import os
-import httpx
-from discord.ext import tasks
 from ingestion import ActivityBuffer
-from discord import app_commands
-from dotenv import load_dotenv
-from api_client import get, post
+from ontology.graph_visualization import generate_hierarchy_chart
+from ontology.operations import OntologyOperations
+from ontology.presentation import (
+    build_graph_embed,
+    build_object_choices,
+    build_object_embed,
+    build_observation_types_embed,
+    build_observations_embed,
+    build_overview_embed,
+    build_parent_embed,
+    build_search_embed,
+)
+from ontology.visualization import generate_observation_chart
+from operations import (
+    get_overview,
+    get_server_activity,
+    get_server_coverage,
+    get_server_trends,
+)
+from rendering import RenderingBusyError, RenderingService, RenderingTimeoutError
 
 load_dotenv()
 

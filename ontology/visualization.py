@@ -1,17 +1,13 @@
 import math
 from datetime import datetime, timezone
 from io import BytesIO
-from rendering import CHART_LOCK
 
-import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
+from matplotlib.ticker import MaxNLocator, PercentFormatter
 
-from matplotlib.ticker import PercentFormatter, MaxNLocator
-
-
-
-
+from rendering import CHART_LOCK
 
 QUALITY_COLORS = {
     "reliable": "#3498DB",

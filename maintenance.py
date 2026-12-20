@@ -1,12 +1,7 @@
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
-from datetime import datetime, timezone, timedelta
-
-from config import (
-    DB_PATH,
-    ACTIVITY_RETENTION_DAYS,
-    BATCH_RETENTION_DAYS
-)
+from config import ACTIVITY_RETENTION_DAYS, BATCH_RETENTION_DAYS, DB_PATH
 
 
 def run_maintenance():

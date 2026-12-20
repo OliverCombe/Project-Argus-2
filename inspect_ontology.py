@@ -1,5 +1,4 @@
 from config import ALLOWED_GUILDS
-
 from ontology.repository import OntologyRepository
 
 

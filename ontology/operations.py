@@ -1,8 +1,7 @@
 import asyncio
 
-from ontology.client import OntologyClient
 from ontology.analysis import summarize_observations
-
+from ontology.client import OntologyClient
 
 OBJECT_TYPES = (
     "platform",

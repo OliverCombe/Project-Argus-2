@@ -1,8 +1,4 @@
-from ontology.models import (
-    ObjectType,
-    RelationshipType
-)
-
+from ontology.models import ObjectType, RelationshipType
 
 ALLOWED_RELATIONSHIPS = frozenset({
 

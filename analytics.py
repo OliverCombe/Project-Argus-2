@@ -7,10 +7,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from rendering import CHART_LOCK
-
-import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+
+from rendering import CHART_LOCK
 
 
 def analyze_activity(timeline):

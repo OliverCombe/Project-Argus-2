@@ -1,7 +1,6 @@
 import math
 import statistics
 
-
 QUALITY_LEVELS = (
     "reliable",
     "partial",

@@ -1,20 +1,11 @@
 import json
 import sqlite3
-
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from config import DB_PATH
-
-from ontology.models import (
-    OntologyObject,
-    OntologyRelationship,
-    RelationshipType
-)
-
-from ontology.validation import (
-    validate_relationship
-)
+from ontology.models import OntologyObject, OntologyRelationship, RelationshipType
+from ontology.validation import validate_relationship
 
 
 class OntologyRepository:

@@ -1,7 +1,7 @@
-import discord
 from datetime import datetime
-from discord import app_commands
 
+import discord
+from discord import app_commands
 
 OBJECT_TYPE_LABELS = {
     "platform": "Platform",

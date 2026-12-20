@@ -1,5 +1,4 @@
 import sqlite3
-
 from contextlib import closing
 
 from config import DB_PATH, is_authorized_guild

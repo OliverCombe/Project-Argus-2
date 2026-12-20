@@ -1,15 +1,10 @@
 import json
 import sqlite3
-
 from contextlib import closing
 
 from config import DB_PATH
-
 from ontology.schema import initialize_ontology
-
-from ontology.synchronization import (
-    OntologySynchronizer
-)
+from ontology.synchronization import OntologySynchronizer
 
 
 def main():
