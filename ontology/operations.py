@@ -12,6 +12,7 @@ OBJECT_TYPES = (
 
 SEARCH_PAGE_SIZE = 10
 AUTOCOMPLETE_LIMIT = 25
+GRAPH_PAGE_SIZE = 10
 
 
 class OntologyOperations:
@@ -132,3 +133,75 @@ class OntologyOperations:
             )
 
         return result["objects"][:AUTOCOMPLETE_LIMIT]
+    
+    @staticmethod
+    def graph_offset(page):
+
+        if not 1 <= page <= 10000:
+
+            raise ValueError(
+                "Invalid graph page."
+            )
+
+        return (page - 1) * GRAPH_PAGE_SIZE
+
+    async def get_children(
+        self,
+        object_id,
+        page=1
+    ):
+
+        offset = self.graph_offset(page)
+
+        obj = await self.client.get_object(
+            object_id
+        )
+
+        result = await self.client.get_children(
+            object_id,
+            limit=GRAPH_PAGE_SIZE,
+            offset=offset
+        )
+
+        return {
+            "object": obj,
+            **result
+        }
+
+    async def get_parent(self, object_id):
+
+        obj = await self.client.get_object(
+            object_id
+        )
+
+        result = await self.client.get_parent(
+            object_id
+        )
+
+        return {
+            "object": obj,
+            **result
+        }
+
+    async def get_descendants(
+        self,
+        object_id,
+        page=1
+    ):
+
+        offset = self.graph_offset(page)
+
+        obj = await self.client.get_object(
+            object_id
+        )
+
+        result = await self.client.get_descendants(
+            object_id,
+            limit=GRAPH_PAGE_SIZE,
+            offset=offset
+        )
+
+        return {
+            "object": obj,
+            **result
+        }

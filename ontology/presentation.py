@@ -29,6 +29,151 @@ OBSERVATION_LABELS = {
     "collection_coverage": "Collection Coverage"
 }
 
+def add_graph_object(embed, obj):
+
+    name = discord.utils.escape_markdown(
+        obj["name"]
+    )[:150]
+
+    embed.add_field(
+        name=name,
+        value=(
+            f"Type: "
+            f"{format_object_type(obj['object_type'])}\n"
+            f"Platform: {obj['platform']}\n"
+            f"External ID: `{obj['external_id']}`\n"
+            f"Object ID: `{obj['object_id']}`"
+        ),
+        inline=False
+    )
+
+def build_graph_embed(result, graph_type):
+
+    configurations = {
+        "children": (
+            "Immediate Children",
+            "total_children",
+            "children"
+        ),
+        "descendants": (
+            "All Descendants",
+            "total_descendants",
+            "descendants"
+        )
+    }
+
+    if graph_type not in configurations:
+
+        raise ValueError(
+            "Unsupported graph type."
+        )
+
+    title, total_key, objects_key = (
+        configurations[graph_type]
+    )
+
+    obj = result["object"]
+
+    object_name = discord.utils.escape_markdown(
+        obj["name"]
+    )[:150]
+
+    total = result[total_key]
+
+    embed = discord.Embed(
+        title=f"ARGUS | {title}",
+        description=(
+            f"Source: **{object_name}**\n"
+            f"Type: "
+            f"{format_object_type(obj['object_type'])}\n"
+            f"Total objects: {total:,}"
+        ),
+        color=EMBED_COLOR
+    )
+
+    objects = result[objects_key][:10]
+
+    if not objects:
+
+        embed.add_field(
+            name="Results",
+            value=(
+                "No objects found on this page."
+                if total
+                else "No related objects found."
+            ),
+            inline=False
+        )
+
+    else:
+
+        for related_object in objects:
+
+            add_graph_object(
+                embed,
+                related_object
+            )
+
+    page = (
+        result["offset"] // result["limit"]
+    ) + 1
+
+    footer = f"Page {page}"
+
+    if objects:
+
+        footer += (
+            f" | Showing "
+            f"{result['offset'] + 1}–"
+            f"{result['offset'] + len(objects)}"
+            f" of {total}"
+        )
+
+    if result["has_more"]:
+
+        footer += " | More results available"
+
+    embed.set_footer(text=footer)
+
+    return embed
+
+def build_parent_embed(result):
+
+    obj = result["object"]
+
+    object_name = discord.utils.escape_markdown(
+        obj["name"]
+    )[:150]
+
+    embed = discord.Embed(
+        title="ARGUS | Object Parent",
+        description=(
+            f"Source: **{object_name}**\n"
+            f"Type: "
+            f"{format_object_type(obj['object_type'])}"
+        ),
+        color=EMBED_COLOR
+    )
+
+    parent = result["parent"]
+
+    if parent is None:
+
+        embed.add_field(
+            name="Parent",
+            value="No visible parent object.",
+            inline=False
+        )
+
+    else:
+
+        add_graph_object(embed, parent)
+
+    embed.set_footer(
+        text="ARGUS • Ontology Graph"
+    )
+
+    return embed
 
 def format_property_value(value):
 

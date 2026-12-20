@@ -26,7 +26,9 @@ from ontology.presentation import (
     build_overview_embed,
     build_search_embed,
     build_object_embed,
-    build_object_choices
+    build_object_choices,
+    build_graph_embed,
+    build_parent_embed,
 )
 
 import discord
@@ -57,6 +59,9 @@ class ArgusClient(discord.Client):
             "ontology",
             "object_search",
             "object",
+            "object_children",
+            "object_parent",
+            "object_descendants",
         }
 
         registered_commands = tree.get_commands()
@@ -1352,5 +1357,136 @@ async def inspect_ontology_object(
             "Unable to inspect the ontology object.",
             ephemeral=True
         )
+
+async def execute_graph_command(
+    interaction,
+    operation,
+    embed_builder
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = await operation()
+
+        embed = embed_builder(result)
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except httpx.HTTPStatusError as error:
+
+        if error.response.status_code == 404:
+
+            message = "Ontology object not found."
+
+        else:
+
+            message = (
+                "Unable to retrieve ontology relationships."
+            )
+
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
+
+    except (httpx.HTTPError, ValueError):
+
+        await interaction.followup.send(
+            "Unable to explore the ontology graph.",
+            ephemeral=True
+        )
+
+@tree.command(
+    name="object_children",
+    description="Explore immediate ontology children"
+)
+@app_commands.describe(
+    object_id="Select an ontology object",
+    page="Results page"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def object_children(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100],
+    page: app_commands.Range[int, 1, 10000] = 1
+):
+
+    await execute_graph_command(
+        interaction,
+        lambda: ontology_operations.get_children(
+            object_id,
+            page=page
+        ),
+        lambda result: build_graph_embed(
+            result,
+            "children"
+        )
+    )
+
+@tree.command(
+    name="object_parent",
+    description="Retrieve an ontology object's parent"
+)
+@app_commands.describe(
+    object_id="Select an ontology object"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def object_parent(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100]
+):
+
+    await execute_graph_command(
+        interaction,
+        lambda: ontology_operations.get_parent(
+            object_id
+        ),
+        build_parent_embed
+    )
+
+@tree.command(
+    name="object_descendants",
+    description="Explore all descendants of an ontology object"
+)
+@app_commands.describe(
+    object_id="Select an ontology object",
+    page="Results page"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def object_descendants(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100],
+    page: app_commands.Range[int, 1, 10000] = 1
+):
+
+    await execute_graph_command(
+        interaction,
+        lambda: ontology_operations.get_descendants(
+            object_id,
+            page=page
+        ),
+        lambda result: build_graph_embed(
+            result,
+            "descendants"
+        )
+    )
 
 client.run(os.getenv("DISCORD_TOKEN"))
