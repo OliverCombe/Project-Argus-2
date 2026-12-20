@@ -36,6 +36,11 @@ from ontology.presentation import (
 from ontology.visualization import (
     generate_observation_chart
 )
+
+from ontology.graph_visualization import (
+    generate_hierarchy_chart
+)
+
 import asyncio
 import discord
 import os
@@ -71,6 +76,7 @@ class ArgusClient(discord.Client):
             "object_observation_types",
             "object_observations",
             "object_chart",
+            "object_graph",
         }
 
         registered_commands = tree.get_commands()
@@ -1763,6 +1769,100 @@ async def object_chart(
 
         await interaction.followup.send(
             "The observation service is unavailable.",
+            ephemeral=True
+        )
+
+    finally:
+
+        if chart is not None:
+
+            chart.close()
+
+@tree.command(
+    name="object_graph",
+    description="Visualize an ontology object's hierarchy"
+)
+@app_commands.describe(
+    object_id="Select an ontology object",
+    page="Hierarchy results page"
+)
+@app_commands.autocomplete(
+    object_id=ontology_object_autocomplete
+)
+async def object_graph(
+    interaction: discord.Interaction,
+    object_id: app_commands.Range[str, 1, 100],
+    page: app_commands.Range[int, 1, 10000] = 1
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    chart = None
+
+    try:
+
+        result = await ontology_operations.get_children(
+            object_id,
+            page=page
+        )
+
+        chart = await asyncio.to_thread(
+            generate_hierarchy_chart,
+            result
+        )
+
+        embed = build_graph_embed(
+            result,
+            "children"
+        )
+
+        embed.set_image(
+            url="attachment://hierarchy.png"
+        )
+
+        file = discord.File(
+            chart,
+            filename="hierarchy.png"
+        )
+
+        try:
+
+            await interaction.followup.send(
+                embed=embed,
+                file=file,
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+
+        finally:
+
+            file.close()
+
+    except httpx.HTTPStatusError as error:
+
+        if error.response.status_code == 404:
+
+            message = "Ontology object not found."
+
+        else:
+
+            message = "Unable to retrieve ontology hierarchy."
+
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
+
+    except (httpx.HTTPError, ValueError):
+
+        await interaction.followup.send(
+            "Unable to generate ontology hierarchy.",
             ephemeral=True
         )
 
