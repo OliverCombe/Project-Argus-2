@@ -10,4 +10,7 @@ python bot.py
 I use Ruff for static analysis. Bash code test:
 python -m ruff check . --select F821
 
+Regression suite:
+python -m pytest --tb=short
+
 My bash copy-pastes^
