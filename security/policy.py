@@ -1,11 +1,6 @@
 from types import MappingProxyType
 
-from security.models import (
-    AuthenticatedPrincipal,
-    CredentialRole,
-    Permission
-)
-
+from security.models import AuthenticatedPrincipal, CredentialRole, Permission
 
 ROLE_PERMISSIONS = MappingProxyType({
 
