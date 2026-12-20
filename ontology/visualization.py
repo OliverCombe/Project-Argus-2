@@ -371,8 +371,6 @@ def generate_observation_chart(result):
                 0.015,
                 (
                     "Completed hours only. "
-                    "Coverage estimates collector availability, "
-                    "not guaranteed message completeness."
                 ),
                 horizontalalignment="center",
                 fontsize=8
