@@ -1,0 +1,88 @@
+import asyncio
+
+from ontology.client import OntologyClient
+
+
+OBJECT_TYPES = (
+    "platform",
+    "server",
+    "channel",
+    "data_source"
+)
+
+SEARCH_PAGE_SIZE = 10
+
+
+class OntologyOperations:
+
+    def __init__(self, client=None):
+
+        self.client = (
+            client
+            if client is not None
+            else OntologyClient()
+        )
+
+    async def get_overview(self):
+
+        requests = [
+            self.client.list_objects(
+                object_type=object_type,
+                limit=1
+            )
+            for object_type in OBJECT_TYPES
+        ]
+
+        results = await asyncio.gather(
+            self.client.get_health(),
+            *requests
+        )
+
+        health = results[0]
+
+        counts = {
+            object_type: result["total_objects"]
+            for object_type, result in zip(
+                OBJECT_TYPES,
+                results[1:]
+            )
+        }
+
+        return {
+            "total_objects": sum(counts.values()),
+            "counts": counts,
+            "status": health["status"]
+        }
+
+    async def search_objects(
+        self,
+        query,
+        object_type=None,
+        page=1
+    ):
+
+        if page < 1:
+
+            raise ValueError(
+                "Page must be at least 1."
+            )
+
+        if (
+            object_type is not None
+            and object_type not in OBJECT_TYPES
+        ):
+
+            raise ValueError(
+                "Unsupported object type."
+            )
+
+        offset = (
+            (page - 1) * SEARCH_PAGE_SIZE
+        )
+
+        return await self.client.search(
+            query=query,
+            object_type=object_type,
+            limit=SEARCH_PAGE_SIZE,
+            offset=offset
+        )

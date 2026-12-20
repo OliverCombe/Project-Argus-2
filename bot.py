@@ -20,6 +20,13 @@ from operations import (
     get_overview
 )
 
+from ontology.operations import OntologyOperations
+
+from ontology.presentation import (
+    build_overview_embed,
+    build_search_embed
+)
+
 import discord
 import os
 import httpx
@@ -44,7 +51,9 @@ class ArgusClient(discord.Client):
             "queue",
             "health",
             "statistics",
-            "ontology_health"
+            "ontology_health",
+            "ontology",
+            "object_search",
         }
 
         registered_commands = tree.get_commands()
@@ -88,6 +97,8 @@ class ArgusClient(discord.Client):
 
 activity_buffer = ActivityBuffer()
 print("Queue database:", activity_buffer.db_path)
+
+ontology_operations = OntologyOperations()
 
 client = ArgusClient(
     intents=discord.Intents.default()
@@ -1136,5 +1147,118 @@ async def ontology_health(
         embed=embed,
         ephemeral=True
     )
+
+@tree.command(
+    name="ontology",
+    description="Display the authorized ARGUS ontology overview"
+)
+async def ontology_overview(
+    interaction: discord.Interaction
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        summary = (
+            await ontology_operations.get_overview()
+        )
+
+        embed = build_overview_embed(summary)
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "Unable to retrieve the ontology overview.",
+            ephemeral=True
+        )
+
+@tree.command(
+    name="object_search",
+    description="Search authorized ontology objects"
+)
+@app_commands.describe(
+    query="Object name or external ID",
+    object_type="Restrict results to an object type",
+    page="Search results page"
+)
+@app_commands.choices(
+    object_type=[
+        app_commands.Choice(
+            name="Platform",
+            value="platform"
+        ),
+        app_commands.Choice(
+            name="Server",
+            value="server"
+        ),
+        app_commands.Choice(
+            name="Channel",
+            value="channel"
+        ),
+        app_commands.Choice(
+            name="Data Source",
+            value="data_source"
+        )
+    ]
+)
+async def object_search(
+    interaction: discord.Interaction,
+    query: app_commands.Range[str, 1, 200],
+    object_type: str = None,
+    page: app_commands.Range[int, 1, 10000] = 1
+):
+
+    if not await require_operator(interaction):
+
+        return
+
+    await interaction.response.defer(
+        ephemeral=True
+    )
+
+    try:
+
+        result = (
+            await ontology_operations.search_objects(
+                query=query,
+                object_type=object_type,
+                page=page
+            )
+        )
+
+        embed = build_search_embed(result)
+
+        await interaction.followup.send(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    except ValueError:
+
+        await interaction.followup.send(
+            "Invalid search parameters.",
+            ephemeral=True
+        )
+
+    except httpx.HTTPError:
+
+        await interaction.followup.send(
+            "Unable to search the ontology.",
+            ephemeral=True
+        )
 
 client.run(os.getenv("DISCORD_TOKEN"))
