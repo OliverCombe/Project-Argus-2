@@ -1,8 +1,8 @@
 # Project-Argus
 Teutonnia
 
-Backend run:
+Backend manual run:
 python -m uvicorn api:app --reload
 
-Bot run:
+Bot manual run:
 python bot.py
