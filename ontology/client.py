@@ -1,4 +1,5 @@
-from typing import Optional
+from __future__ import annotations
+
 from urllib.parse import quote, urlencode
 
 from api_client import get
@@ -60,8 +61,8 @@ class OntologyClient:
 
     async def list_objects(
         self,
-        object_type: Optional[str] = None,
-        platform: Optional[str] = None,
+        object_type: str | None = None,
+        platform: str | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
         offset: int = 0
     ):
@@ -90,8 +91,8 @@ class OntologyClient:
     async def search(
         self,
         query,
-        object_type: Optional[str] = None,
-        platform: Optional[str] = None,
+        object_type: str | None = None,
+        platform: str | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
         offset: int = 0
     ):

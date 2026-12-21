@@ -22,12 +22,11 @@ def snapshot(source, destination):
         if time.monotonic() > deadline:
             raise TimeoutError("Backup exceeded the two-minute limit.")
 
-    with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as db:
-        with closing(sqlite3.connect(destination)) as copy:
-            db.backup(copy, pages=256, progress=progress)
-            # Keep a standalone database without WAL/SHM dependencies.
-            if copy.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
-                raise RuntimeError("Could not finalize the backup.")
+    with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as db, closing(sqlite3.connect(destination)) as copy:
+        db.backup(copy, pages=256, progress=progress)
+        # Keep a standalone database without WAL/SHM dependencies.
+        if copy.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+            raise RuntimeError("Could not finalize the backup.")
 
 
 def backup_databases():

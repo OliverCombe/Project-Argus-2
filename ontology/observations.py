@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -23,7 +23,7 @@ class Observation(BaseModel):
 
     timestamp: datetime
 
-    value: Optional[float] = None
+    value: Optional[float] = None  # noqa: FA100 - runtime annotation on Python 3.9
 
     coverage: float = Field(
         ge=0,
@@ -51,6 +51,6 @@ class ObservationSeries(BaseModel):
 
     end_time: datetime
 
-    observations: List[Observation] = Field(
+    observations: list[Observation] = Field(
         default_factory=list
     )

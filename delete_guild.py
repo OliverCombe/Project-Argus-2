@@ -24,7 +24,8 @@ def ensure_services_stopped():
                 "print",
                 f"{domain}/{label}"
             ],
-            capture_output=True
+            capture_output=True,
+            check=False,
         )
 
         if result.returncode == 0:
@@ -51,83 +52,79 @@ def delete_guild(guild_id):
 
     with closing(
         sqlite3.connect(QUEUE_DB_PATH, timeout=30)
-    ) as db:
+    ) as db, db:
 
-        with db:
-
-            results["queued_activity"] = db.execute("""
+        results["queued_activity"] = db.execute("""
                 DELETE FROM queued_activity
                 WHERE guild_id = ?
             """, (guild_id,)).rowcount
 
-            batches = db.execute("""
+        batches = db.execute("""
                 SELECT batch_id, payload
                 FROM pending_batches
             """).fetchall()
 
-            removed_events = 0
-            removed_batches = 0
+        removed_events = 0
+        removed_batches = 0
 
-            for batch_id, payload in batches:
+        for batch_id, payload in batches:
 
-                batch = json.loads(payload)
+            batch = json.loads(payload)
 
-                remaining = [
-                    event
-                    for event in batch["events"]
-                    if str(event["guild_id"]) != guild_id
-                ]
+            remaining = [
+                event
+                for event in batch["events"]
+                if str(event["guild_id"]) != guild_id
+            ]
 
-                removed = (
-                    len(batch["events"]) - len(remaining)
-                )
+            removed = (
+                len(batch["events"]) - len(remaining)
+            )
 
-                if not removed:
-                    continue
+            if not removed:
+                continue
 
-                removed_events += removed
+            removed_events += removed
 
-                if not remaining:
+            if not remaining:
 
-                    db.execute("""
+                db.execute("""
                         DELETE FROM pending_batches
                         WHERE batch_id = ?
                     """, (batch_id,))
 
-                    removed_batches += 1
+                removed_batches += 1
 
-                else:
+            else:
 
-                    batch["events"] = remaining
+                batch["events"] = remaining
 
-                    db.execute("""
+                db.execute("""
                         UPDATE pending_batches
                         SET payload = ?
                         WHERE batch_id = ?
                     """, (
-                        json.dumps(batch),
-                        batch_id
-                    ))
+                    json.dumps(batch),
+                    batch_id
+                ))
 
-            results["pending_events"] = removed_events
-            results["pending_batches"] = removed_batches
+        results["pending_events"] = removed_events
+        results["pending_batches"] = removed_batches
 
     with closing(
         sqlite3.connect(DB_PATH, timeout=30)
-    ) as db:
+    ) as db, db:
 
-        with db:
+        for table in (
+            "discord_activity",
+            "collection_coverage",
+            "collection_heartbeats"
+        ):
 
-            for table in (
-                "discord_activity",
-                "collection_coverage",
-                "collection_heartbeats"
-            ):
-
-                results[table] = db.execute(
-                    f"DELETE FROM {table} WHERE guild_id = ?",
-                    (guild_id,)
-                ).rowcount
+            results[table] = db.execute(
+                f"DELETE FROM {table} WHERE guild_id = ?",
+                (guild_id,)
+            ).rowcount
 
     ontology_result = delete_guild_ontology(
     guild_id,

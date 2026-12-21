@@ -80,7 +80,7 @@ class OntologyService:
 
                         await worker
 
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - Preserve cancellation and the synchronization retry loop.
 
                         logger.error(
                             "Synchronization failed during shutdown."
@@ -132,9 +132,8 @@ class OntologyService:
 
                 raise
 
-            except Exception:
-
-                pass
+            except Exception:  # noqa: BLE001 - Preserve cancellation and the synchronization retry loop.
+                logger.warning("Retrying ontology synchronization after the interval.")
 
             await asyncio.sleep(self.interval)
 

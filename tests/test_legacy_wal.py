@@ -54,8 +54,10 @@ def test_wal_copy(pair, old):
 @pytest.mark.parametrize("sql", [
     "DROP TABLE ontology_relationships",
     "DROP TABLE ontology_relationships; DROP TABLE ontology_objects; DROP TABLE events",
-    "DROP TABLE ontology_relationships; DROP TABLE ontology_objects;"
-    "INSERT INTO collection_coverage VALUES ('1','hour',61)",
+    (
+        "DROP TABLE ontology_relationships; DROP TABLE ontology_objects;"
+        "INSERT INTO collection_coverage VALUES ('1','hour',61)"
+    ),
 ])
 def test_reject_partial_or_invalid(pair, sql):
     with closing(sqlite3.connect(pair / f"argus_{STAMP}.db")) as db:

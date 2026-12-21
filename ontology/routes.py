@@ -46,6 +46,9 @@ def get_observation_resolver(request: Request):
 
     return resolver
 
+
+_RESOLVER_DEP = Depends(get_observation_resolver)
+
 def get_query_engine(request: Request):
 
     engine = getattr(
@@ -64,13 +67,16 @@ def get_query_engine(request: Request):
     return engine
 
 
+_ENGINE_DEP = Depends(get_query_engine)
+
+
 @router.get(
     "/objects", dependencies=[guard(Permission.READ_ONTOLOGY)],
     response_model=ObjectListResponse
 )
 def list_objects(
-    object_type: Optional[ObjectType] = None,
-    platform: Optional[PlatformType] = None,
+    object_type: Optional[ObjectType] = None,  # noqa: FA100 - runtime annotation on Python 3.9
+    platform: Optional[PlatformType] = None,  # noqa: FA100 - runtime annotation on Python 3.9
     limit: int = Query(
         default=DEFAULT_PAGE_SIZE,
         ge=1,
@@ -80,9 +86,7 @@ def list_objects(
         default=0,
         ge=0
     ),
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     objects = engine.list_objects(
@@ -113,9 +117,7 @@ def list_objects(
 )
 def get_object(
     object_id: str,
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -147,9 +149,7 @@ def get_children(
         default=0,
         ge=0
     ),
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -187,9 +187,7 @@ def get_children(
 )
 def get_parent(
     object_id: str,
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -228,9 +226,7 @@ def get_descendants(
         default=0,
         ge=0
     ),
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -270,9 +266,7 @@ def get_descendants(
 )
 def get_relationships(
     object_id: str,
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -317,8 +311,8 @@ def search_objects(
         min_length=1,
         max_length=200
     ),
-    object_type: Optional[ObjectType] = None,
-    platform: Optional[PlatformType] = None,
+    object_type: Optional[ObjectType] = None,  # noqa: FA100 - runtime annotation on Python 3.9
+    platform: Optional[PlatformType] = None,  # noqa: FA100 - runtime annotation on Python 3.9
     limit: int = Query(
         default=DEFAULT_PAGE_SIZE,
         ge=1,
@@ -328,9 +322,7 @@ def search_objects(
         default=0,
         ge=0
     ),
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -368,9 +360,7 @@ def search_objects(
 @router.get("/objects/{object_id}/observation-types", dependencies=[guard(Permission.READ_OBSERVATIONS)])
 def get_observation_types(
     object_id: str,
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP
 ):
 
     try:
@@ -419,12 +409,8 @@ def get_observations(
         ObservationType.MESSAGE_COUNT
     ),
     period: Literal["24h", "7d", "30d"] = "7d",
-    engine: OntologyQueryEngine = Depends(
-        get_query_engine
-    ),
-    resolver: ObservationResolver = Depends(
-        get_observation_resolver
-    )
+    engine: OntologyQueryEngine = _ENGINE_DEP,
+    resolver: ObservationResolver = _RESOLVER_DEP
 ):
 
     try:

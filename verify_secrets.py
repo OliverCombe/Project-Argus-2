@@ -18,7 +18,8 @@ def audit(root, environment):
 
     def git(*args):
         return subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, timeout=10
+            ["git", *args], cwd=root, capture_output=True, timeout=10,
+            check=False,
         )
 
     try:

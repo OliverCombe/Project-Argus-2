@@ -25,7 +25,7 @@ def audit(root):
         return subprocess.run(
             ["git", "--no-replace-objects", *args], cwd=root, check=True,
             env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0"),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            capture_output=True,
         ).stdout
 
     if git("rev-parse", "--show-prefix").strip():

@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-import ontology.lifecycle as lifecycle
+from ontology import lifecycle
 from ontology.models import ObjectType, PlatformType
 from ontology.schema import initialize_ontology
 from ontology.synchronization import OntologySynchronizer

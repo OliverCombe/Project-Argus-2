@@ -16,7 +16,8 @@ SERVICES = {
 def execute(*arguments):
 
     return subprocess.run(
-        ["launchctl", *arguments]
+        ["launchctl", *arguments],
+        check=False,
     ).returncode
 
 

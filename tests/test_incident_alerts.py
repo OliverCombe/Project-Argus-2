@@ -86,9 +86,8 @@ def test_wrong_target(guild, channel, kind):
         assert request.method == "GET"
         return httpx.Response(200, json={"guild_id": guild, "id": channel, "type": kind})
 
-    with httpx.Client(base_url="https://discord.com/", transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(alerts.AlertError):
-            alerts.validate(client, "11", "22")
+    with httpx.Client(base_url="https://discord.com/", transport=httpx.MockTransport(handler)) as client, pytest.raises(alerts.AlertError):
+        alerts.validate(client, "11", "22")
 
 
 def test_persistence(tmp_path, discord):

@@ -46,7 +46,7 @@ class RenderingService:
 
             result = task.result()
 
-        except (Exception, asyncio.CancelledError):
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - Consume completed task failures during cleanup.
 
             return
 

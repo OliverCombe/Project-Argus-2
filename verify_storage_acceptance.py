@@ -31,7 +31,7 @@ def acceptance(root, max_hours=None):
         record("Storage metadata", status, f"{count} files, {len(issues)} issues")
         for issue in issues:
             print("  ", issue)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Report incomplete checks and continue independent checks.
         incomplete("Storage metadata", exc)
 
     for name in FILES:
@@ -41,20 +41,20 @@ def acceptance(root, max_hours=None):
             if any(issue.startswith("incomplete:") for issue in issues):
                 status = "INCOMPLETE"
             record(name, status, ", ".join(sorted(issues)) or "integrity checked")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Report incomplete checks and continue independent checks.
             incomplete(name, exc)
 
     try:
         good, bad, older = backup_audit(backups)
         record("Backup inventory", "PASS" if good and not bad else "REVIEW",
                f"{good} verified sets, {bad} issues, {older} legacy pairs")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Report incomplete checks and continue independent checks.
         incomplete("Backup inventory", exc)
 
     try:
         selected = drill(backups)
         record("Recovery drill", "PASS", selected)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Report incomplete checks and continue independent checks.
         incomplete("Recovery drill", exc)
         record("Backup age", "INCOMPLETE", "no successful drill")
     else:
@@ -69,7 +69,7 @@ def acceptance(root, max_hours=None):
             else:
                 record("Backup age", "PASS" if hours <= max_hours else "REVIEW",
                        f"{hours:.2f} h, limit {max_hours:g} h")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Report incomplete checks and continue independent checks.
             incomplete("Backup age", exc)
 
     code = 2 if "INCOMPLETE" in results else int("REVIEW" in results)

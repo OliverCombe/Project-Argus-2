@@ -1,11 +1,11 @@
 import asyncio
 import os
+from typing import Optional
 
 import discord
 import httpx
 from discord import app_commands
 from discord.ext import tasks
-
 
 from analytics import analyze_activity, generate_activity_chart
 from api_client import get, post
@@ -35,13 +35,10 @@ from operations import (
     get_overview,
     get_server_activity,
     get_server_coverage,
-    get_server_trends,
 )
 from rendering import RenderingBusyError, RenderingService, RenderingTimeoutError
 
 
-
-    
 class ArgusClient(discord.Client):
 
     async def setup_hook(self):
@@ -305,7 +302,7 @@ async def on_message(message):
 
         print("Activity successfully persisted")
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - Isolate event failures without disclosing exception details.
 
         print(
             "Failed to persist aggregate activity:",
@@ -1063,7 +1060,7 @@ async def ontology_health(
 
         status = await get("/system/ontology")
 
-    except Exception:
+    except Exception:  # noqa: BLE001 - Isolate event failures without disclosing exception details.
 
         await interaction.followup.send(
             "Unable to retrieve ontology service status.",
@@ -1252,7 +1249,7 @@ async def ontology_overview(
 async def object_search(
     interaction: discord.Interaction,
     query: app_commands.Range[str, 1, 200],
-    object_type: str = None,
+    object_type: Optional[str] = None,  # noqa: FA100 - runtime annotation on Python 3.9
     page: app_commands.Range[int, 1, 10000] = 1
 ):
 

@@ -49,7 +49,7 @@ async def maintenance_loop():
                 "ARGUS maintenance completed."
             )
 
-        except Exception:
+        except Exception:  # noqa: BLE001 - Keep periodic maintenance running after job failures.
 
             logger.error(
                 "ARGUS maintenance failed"

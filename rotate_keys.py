@@ -22,7 +22,7 @@ def replace_keys(text, replacements):
         if len(re.findall(rf"(?m)^[ \t]*(?:export[ \t]+)?{name}[ \t]*=", text)) != 1:
             raise ValueError("Missing or duplicate key assignment.")
         text, count = re.subn(
-            pattern, lambda m: m[1] + m[2] + replacements[name] + m[2] + m[4], text
+            pattern, lambda m, key=name: m[1] + m[2] + replacements[key] + m[2] + m[4], text
         )
         if count != 1:
             raise ValueError("Unsupported key format.")

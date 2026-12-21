@@ -61,7 +61,7 @@ def graph_checks(db, issues):
         try:
             props = json.loads(raw)
             if not isinstance(props, dict):
-                raise ValueError
+                raise TypeError
         except (ValueError, TypeError, RecursionError):
             issues.add("invalid object properties")
             props = {}

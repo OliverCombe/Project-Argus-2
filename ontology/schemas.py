@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
@@ -13,7 +13,7 @@ class PublicOntologyObject(BaseModel):
     name: str
     external_id: str
     platform: PlatformType
-    properties: Dict[str, Any] = Field(
+    properties: dict[str, Any] = Field(
         default_factory=dict
     )
     created_at: datetime
@@ -37,7 +37,7 @@ class ObjectListResponse(PaginationResponse):
 
     total_objects: int
     returned_objects: int
-    objects: List[PublicOntologyObject]
+    objects: list[PublicOntologyObject]
 
 
 class ChildrenResponse(PaginationResponse):
@@ -45,13 +45,13 @@ class ChildrenResponse(PaginationResponse):
     object_id: str
     total_children: int
     returned_children: int
-    children: List[PublicOntologyObject]
+    children: list[PublicOntologyObject]
 
 
 class ParentResponse(BaseModel):
 
     object_id: str
-    parent: Optional[PublicOntologyObject]
+    parent: Optional[PublicOntologyObject]  # noqa: FA100 - runtime annotation on Python 3.9
 
 
 class DescendantsResponse(PaginationResponse):
@@ -59,15 +59,15 @@ class DescendantsResponse(PaginationResponse):
     object_id: str
     total_descendants: int
     returned_descendants: int
-    descendants: List[PublicOntologyObject]
+    descendants: list[PublicOntologyObject]
 
 
 class RelationshipsResponse(BaseModel):
 
     object_id: str
     total_relationships: int
-    incoming: List[PublicOntologyRelationship]
-    outgoing: List[PublicOntologyRelationship]
+    incoming: list[PublicOntologyRelationship]
+    outgoing: list[PublicOntologyRelationship]
 
 
 class SearchResponse(PaginationResponse):
@@ -75,5 +75,5 @@ class SearchResponse(PaginationResponse):
     query: str
     total_matches: int
     returned_matches: int
-    objects: List[PublicOntologyObject]
+    objects: list[PublicOntologyObject]
 

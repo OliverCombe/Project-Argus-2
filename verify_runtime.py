@@ -38,9 +38,8 @@ def endpoint():
         data = response.json()
     except (httpx.HTTPError, ValueError, TransportConfigurationError):
         return "probe failed"
-    if isinstance(data, dict) and data.get("system") == "ARGUS":
-        if data.get("status") == "operational":
-            return "ok"
+    if isinstance(data, dict) and data.get("system") == "ARGUS" and data.get("status") == "operational":
+        return "ok"
     return "unexpected response"
 
 
